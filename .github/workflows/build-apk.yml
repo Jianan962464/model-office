@@ -1,0 +1,75 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f pubspec.yaml ]; then
+            echo "Flutter project found at repository root."
+          else
+            mapfile -t zips < <(find . -maxdepth 2 -type f -iname '*.zip' -not -path './.git/*')
+            if [ "${#zips[@]}" -ne 1 ]; then
+              echo "Expected exactly one project ZIP when pubspec.yaml is absent; found ${#zips[@]}."
+              exit 1
+            fi
+            mkdir -p app_src
+            unzip -q "${zips[0]}" -d app_src
+            mapfile -t manifests < <(find app_src -type f -name pubspec.yaml -not -path '*/.dart_tool/*')
+            if [ "${#manifests[@]}" -ne 1 ]; then
+              echo "Expected exactly one pubspec.yaml inside ZIP; found ${#manifests[@]}."
+              exit 1
+            fi
+            project_dir="$(dirname "${manifests[0]}")"
+            shopt -s dotglob
+            cp -a "$project_dir"/. .
+          fi
+          test -f pubspec.yaml
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform if missing
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org com.modeloffice .
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-office-android
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
