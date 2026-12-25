@@ -44,6 +44,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 patches/apply_shared_credentials_patch.py
+      - name: Apply complete member lifecycle and credential management
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s patches/apply_member_credentials_completion.py
+          python3 patches/apply_member_credentials_completion.py
+          grep -q 'version: 3' lib/data/app_database.dart
+          grep -q 'Future<void> updateMember' lib/state/app_controller.dart
+          grep -q 'fetchModelsForMember' lib/services/model_api.dart
+          grep -q '_editMember(BuildContext context' lib/screens/members.dart
       - name: Apply Liquid Glass navigation and motion polish
         shell: bash
         run: |
