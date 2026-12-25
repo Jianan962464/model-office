@@ -220,3 +220,15 @@ if 'List<ModelMember> deletedMembers=[];' not in controller_text:
         '  List<ModelMember> members=[];\n',
         '  List<ModelMember> members=[];\n  List<ModelMember> deletedMembers=[];\n')
 controller.write_text(controller_text)
+
+
+# Correct generated members list nesting and use a platform-neutral transition builder.
+members = Path('lib/screens/members.dart')
+member_text = members.read_text()
+member_text = member_text.replace("     })),\n   )),", "     }),\n   )),")
+members.write_text(member_text)
+main = Path('lib/main.dart')
+main_text = main.read_text().replace(
+    'TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),',
+    'TargetPlatform.iOS: FadeUpwardsPageTransitionsBuilder(),')
+main.write_text(main_text)
