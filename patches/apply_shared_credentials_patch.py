@@ -24,13 +24,9 @@ p.write_text(s)
 
 p = Path('lib/data/app_database.dart')
 s = p.read_text()
-s = s.replace("openDatabase(path, version: 1, onCreate:",
-"""openDatabase(path, version: 2, onUpgrade: (d, oldVersion, newVersion) async {
-      if (oldVersion < 2) {
-        await d.execute('ALTER TABLE members ADD COLUMN use_own_credentials INTEGER NOT NULL DEFAULT 0');
-        await d.execute('ALTER TABLE members ADD COLUMN base_url_override TEXT');
-      }
-    }, onCreate:""")
+s = s.replace(
+    "openDatabase(path, version: 1, onCreate:",
+    "openDatabase(path, version: 2, onUpgrade: (d, oldVersion, newVersion) async { if (oldVersion < 2) { await d.execute('ALTER TABLE members ADD COLUMN use_own_credentials INTEGER NOT NULL DEFAULT 0'); await d.execute('ALTER TABLE members ADD COLUMN base_url_override TEXT'); } }, onCreate:")
 s = s.replace("deleted INTEGER NOT NULL,created_at INTEGER NOT NULL)",
 "deleted INTEGER NOT NULL,created_at INTEGER NOT NULL,use_own_credentials INTEGER NOT NULL DEFAULT 0,base_url_override TEXT)")
 p.write_text(s)
@@ -67,9 +63,9 @@ addition = """
       body:jsonEncode({'model':member.modelId,'messages':[{'role':'user','content':'Reply with OK'}],'max_tokens':8}))
       .timeout(const Duration(seconds:30));
     if(response.statusCode<200||response.statusCode>=300) {
-      throw Exception('成员模型调用测试失败（\${response.statusCode}）：\${response.body}');
+      throw Exception('成员模型调用测试失败（${response.statusCode}）：${response.body}');
     }
-    return '实际调用成功：\${member.modelId}';
+    return '实际调用成功：${member.modelId}';
   }
 """
 if 'Future<void> saveMemberKey' not in s:
