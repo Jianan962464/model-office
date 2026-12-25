@@ -15,32 +15,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare source
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f pubspec.yaml ]; then
-            echo "Flutter project found at repository root."
-          else
-            mapfile -t zips < <(find . -maxdepth 2 -type f -iname '*.zip' -not -path './.git/*')
-            if [ "${#zips[@]}" -ne 1 ]; then
-              echo "Expected exactly one project ZIP when pubspec.yaml is absent; found ${#zips[@]}."
-              exit 1
-            fi
-            mkdir -p app_src
-            unzip -q "${zips[0]}" -d app_src
-            mapfile -t manifests < <(find app_src -type f -name pubspec.yaml -not -path '*/.dart_tool/*')
-            if [ "${#manifests[@]}" -ne 1 ]; then
-              echo "Expected exactly one pubspec.yaml inside ZIP; found ${#manifests[@]}."
-              exit 1
-            fi
-            project_dir="$(dirname "${manifests[0]}")"
-            shopt -s dotglob
-            cp -a "$project_dir"/. .
-            rm -rf app_src
-          fi
-          test -f pubspec.yaml
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -52,6 +26,31 @@ jobs:
         with:
           channel: stable
           cache: true
+
+      - name: Prepare Flutter source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f pubspec.yaml ]; then
+            SOURCE_ZIP="model-office-full-source.zip"
+            if [ ! -f "$SOURCE_ZIP" ]; then
+              echo "Missing $SOURCE_ZIP in repository root."
+              exit 1
+            fi
+            rm -rf app_src
+            mkdir -p app_src
+            unzip -q "$SOURCE_ZIP" -d app_src
+            mapfile -t manifests < <(find app_src -type f -name pubspec.yaml)
+            if [ "${#manifests[@]}" -ne 1 ]; then
+              echo "Expected exactly one pubspec.yaml in source archive; found ${#manifests[@]}."
+              exit 1
+            fi
+            project_dir="$(dirname "${manifests[0]}")"
+            shopt -s dotglob
+            cp -a "$project_dir"/. .
+            rm -rf app_src
+          fi
+          test -f pubspec.yaml
 
       - name: Generate Android platform if missing
         run: |
@@ -65,7 +64,7 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos
 
-      - name: Run tests
+      - name: Test
         run: flutter test
 
       - name: Build APK
