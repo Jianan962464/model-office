@@ -44,6 +44,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 patches/apply_shared_credentials_patch.py
+      - name: Apply Liquid Glass navigation and motion polish
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 patches/apply_liquid_glass_ui_patch.py
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
