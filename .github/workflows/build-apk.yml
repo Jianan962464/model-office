@@ -141,13 +141,22 @@ jobs:
           if not p.exists():
               raise SystemExit('AndroidManifest.xml not found')
           s = p.read_text()
+          # INTERNET must be declared in the main manifest, not only debug/profile.
+          # Release APKs are built from the main manifest.
+          for permission in ('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'):
+              marker = f'android:name="{permission}"'
+              if marker not in s:
+                  s = s.replace('<application', f'<uses-permission android:name="{permission}" />\\n    <application', 1)
           s, n = re.subn(r'android:label="[^"]*"', 'android:label="Model Office"', s, count=1)
           if n == 0:
               s = s.replace('<application', '<application android:label="Model Office"', 1)
           p.write_text(s)
           if 'android:label="Model Office"' not in s:
               raise SystemExit('Launcher label was not set')
-          print('Verified Android launcher label: Model Office')
+          for permission in ('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'):
+              if f'android:name="{permission}"' not in s:
+                  raise SystemExit(f'Missing Android permission: {permission}')
+          print('Verified Android launcher label and INTERNET/NETWORK_STATE permissions')
           PY
       - name: Resolve dependencies
         run: flutter pub get
