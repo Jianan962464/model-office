@@ -71,3 +71,121 @@ s=s.replace(needle,replacement,1)
 s=s.replace('set(()=>{', 'set(() {')
 p.write_text(s)
 print('API connection-test patch applied')
+
+
+# Restore deleted members and expose member lifecycle controls.
+controller = Path('lib/state/app_controller.dart')
+cs = controller.read_text()
+if 'List<ModelMember> deletedMembers' not in cs:
+    cs = cs.replace('  List<ModelMember> members=[];\n', '  List<ModelMember> members=[];\n  List<ModelMember> deletedMembers=[];\n')
+    cs = cs.replace("      members=(await db.all('members',where:'deleted=0',order:'created_at DESC')).map(ModelMember.fromMap).toList();",
+"""      members=(await db.all('members',where:'deleted=0',order:'created_at DESC')).map(ModelMember.fromMap).toList();
+      deletedMembers=(await db.all('members',where:'deleted=1',order:'created_at DESC')).map(ModelMember.fromMap).toList();""")
+    cs = cs.replace("    members=(await db.all('members',where:'deleted=0',order:'created_at DESC')).map(ModelMember.fromMap).toList();",
+"""    members=(await db.all('members',where:'deleted=0',order:'created_at DESC')).map(ModelMember.fromMap).toList();
+    deletedMembers=(await db.all('members',where:'deleted=1',order:'created_at DESC')).map(ModelMember.fromMap).toList();""")
+    marker = "  Future<void> _ensureDirectChat(ModelMember m) async {"
+    methods = """  Future<void> restoreMember(ModelMember m) async {
+    await db.update('members',{'deleted':0,'enabled':1},'id=?',[m.id]);
+    await _ensureDirectChat(ModelMember(id:m.id,apiId:m.apiId,name:m.name,modelId:m.modelId,
+      temperature:m.temperature,maxTokens:m.maxTokens,enabled:true,deleted:false,createdAt:m.createdAt));
+    await refresh();
+  }
+  Future<void> setMemberEnabled(ModelMember m,bool enabled) async {
+    await db.update('members',{'enabled':enabled?1:0},'id=?',[m.id]);
+    await refresh();
+  }
+"""
+    if methods not in cs:
+        assert marker in cs
+        cs = cs.replace(marker, methods + marker)
+    controller.write_text(cs)
+
+members = Path('lib/screens/members.dart')
+ms = members.read_text()
+start = ms.index('class MembersPage extends StatelessWidget{')
+end = ms.index(' Future<void> _addApi(BuildContext context)async{')
+head = """class MembersPage extends StatefulWidget{
+ const MembersPage({super.key});
+ @override State<MembersPage> createState()=>_MembersPageState();
+}
+class _MembersPageState extends State<MembersPage>{
+ bool showDeleted=false;
+ String query='';
+ @override Widget build(BuildContext context){
+  final c=context.watch<AppController>();
+  final source=showDeleted?c.deletedMembers:c.members;
+  final visible=source.where((m)=>query.isEmpty||m.name.toLowerCase().contains(query.toLowerCase())||m.modelId.toLowerCase().contains(query.toLowerCase())).toList();
+  return Column(children:[
+   pageTitle('成员',action:IconButton(tooltip:'添加 API 配置',onPressed:()=>_addApi(context),icon:const Icon(Icons.add_circle_outline))),
+   Padding(padding:const EdgeInsets.fromLTRB(16,0,16,10),child:TextField(onChanged:(v)=>setState(()=>query=v),decoration:InputDecoration(
+    hintText:'搜索成员名称或模型 ID',prefixIcon:const Icon(Icons.search),filled:true,fillColor:const Color(0xFFF1F4F8),
+    border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none)))),
+   Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[
+    Expanded(child:_metric('模型成员',c.members.length,Icons.groups_outlined)),
+    const SizedBox(width:10),Expanded(child:_metric('API 配置',c.apis.length,Icons.cloud_outlined)),
+   ])),
+   Padding(padding:const EdgeInsets.fromLTRB(16,12,16,6),child:Row(children:[
+    Expanded(child:Text(showDeleted?'已删除成员':'模型成员',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w700))),
+    SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('正常')),ButtonSegment(value:true,label:Text('回收站'))],
+     selected:{showDeleted},showSelectedIcon:false,onSelectionChanged:(v)=>setState(()=>showDeleted=v.first)),
+   ])),
+   Expanded(child:AnimatedSwitcher(duration:const Duration(milliseconds:260),switchInCurve:Curves.easeOutCubic,
+    child:visible.isEmpty?Center(key:ValueKey('empty'+showDeleted.toString()),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Icon(Icons.smart_toy_outlined,size:46,color:Color(0xFF9AA9B8)),const SizedBox(height:10),
+      Text(showDeleted?'回收站为空':'还没有模型成员',style:const TextStyle(fontWeight:FontWeight.w600)),
+      const Text('添加 API 配置后，即可添加模型成员。',style:TextStyle(color:Colors.black54)),
+    ])):ListView.builder(key:ValueKey('list'+showDeleted.toString()),padding:const EdgeInsets.fromLTRB(14,0,14,12),
+     itemCount:visible.length,itemBuilder:(context,index){
+      final m=visible[index];
+      return TweenAnimationBuilder<double>(key:ValueKey(m.id),tween:Tween(begin:0,end:1),
+       duration:Duration(milliseconds:220+(index.clamp(0,8)*30)),curve:Curves.easeOutCubic,
+       builder:(context,v,child)=>Opacity(opacity:v,child:Transform.translate(offset:Offset(0,10*(1-v)),child:child)),
+       child:Card(elevation:0,margin:const EdgeInsets.only(bottom:8),shape:RoundedRectangleBorder(
+        borderRadius:BorderRadius.circular(15),side:const BorderSide(color:Color(0xFFE7ECF1))),
+        child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:13,vertical:4),
+         leading:CircleAvatar(backgroundColor:m.enabled&&!showDeleted?const Color(0xFFE5EFF8):const Color(0xFFEDF0F3),
+          child:Icon(Icons.smart_toy_outlined,color:m.enabled&&!showDeleted?const Color(0xFF376B98):Colors.grey)),
+         title:Text(m.name,style:const TextStyle(fontWeight:FontWeight.w600)),
+         subtitle:Text(m.modelId+' · '+_apiName(c,m.apiId),maxLines:2,overflow:TextOverflow.ellipsis),
+         trailing:PopupMenuButton<String>(onSelected:(v)async{
+          if(v=='rename')await _rename(context,m);
+          if(v=='delete'){
+           final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('删除模型成员？'),
+            content:const Text('成员将移至回收站，历史单聊和消息会保留，可随时恢复。'),
+            actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('取消')),
+             FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('删除成员'))]));
+           if(ok==true)await c.softDeleteMember(m);
+          }
+          if(v=='restore')await c.restoreMember(m);
+          if(v=='enable')await c.setMemberEnabled(m,true);
+          if(v=='disable')await c.setMemberEnabled(m,false);
+         },itemBuilder:(_)=>showDeleted?const [PopupMenuItem(value:'restore',child:Text('恢复成员'))]:[
+          const PopupMenuItem(value:'rename',child:Text('重命名')),
+          if(m.enabled)const PopupMenuItem(value:'disable',child:Text('停用成员')) else const PopupMenuItem(value:'enable',child:Text('启用成员')),
+          const PopupMenuItem(value:'delete',child:Text('删除成员')),
+         ]),
+         onTap:showDeleted?null:()async{if(!m.enabled){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('成员已停用，请先启用')));return;}
+          final chat=await c.directChat(m);if(!context.mounted)return;
+          await Navigator.push(context,MaterialPageRoute(builder:(_)=>ChatDetailPage(chat:chat)));},
+        )),
+      );
+     })),
+   )),
+   SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(14,7,14,10),child:Row(children:[
+    Expanded(child:OutlinedButton.icon(onPressed:()=>_addApi(context),icon:const Icon(Icons.add_link),label:const Text('添加 API 配置'),
+     style:OutlinedButton.styleFrom(minimumSize:const Size(0,48),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))))),
+    const SizedBox(width:9),
+    Expanded(child:FilledButton.icon(onPressed:()=>_addMember(context),icon:const Icon(Icons.person_add_alt_1),label:const Text('添加模型成员'),
+     style:FilledButton.styleFrom(minimumSize:const Size(0,48),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))))),
+   ]))),
+  ]);
+ }
+ Widget _metric(String label,int count,IconData icon)=>Container(padding:const EdgeInsets.all(12),
+  decoration:BoxDecoration(color:const Color(0xFFF1F5F9),borderRadius:BorderRadius.circular(14)),
+  child:Row(children:[Icon(icon,color:const Color(0xFF376B98)),const SizedBox(width:9),
+   Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(count.toString(),style:const TextStyle(fontSize:19,fontWeight:FontWeight.w700)),
+    Text(label,style:const TextStyle(fontSize:12,color:Colors.black54))])]));\n"""
+ms = ms[:start] + head + ms[end:]
+members.write_text(ms)
+print('member management enhancements applied')
