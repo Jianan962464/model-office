@@ -33,6 +33,17 @@ jobs:
             rm -rf .build_source
           fi
           test -f pubspec.yaml
+      - name: Package prepared Flutter source for implementation work
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr /tmp/model-office-source.zip . \
+            -x './.git/*' './build/*' './.dart_tool/*' './.gradle/*' './model-office-full-source.zip'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-office-source
+          path: /tmp/model-office-source.zip
+          if-no-files-found: error
       - name: Generate guaranteed Model Office branding assets
         shell: bash
         run: |
