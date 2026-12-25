@@ -208,3 +208,15 @@ if 'pageTransitionsTheme:' not in mainText:
       scaffoldBackgroundColor:const Color(0xFFF3F5F8),""")
     main.write_text(mainText)
 print('member management and motion enhancements applied')
+
+
+# Repair line-ending corruption from earlier member-page patch generation.
+controller = Path('lib/state/app_controller.dart')
+controller_text = controller.read_text()
+if controller_text.count(r'\n') > controller_text.count('\n'):
+    controller_text = controller_text.replace(r'\n', '\n')
+if 'List<ModelMember> deletedMembers=[];' not in controller_text:
+    controller_text = controller_text.replace(
+        '  List<ModelMember> members=[];\n',
+        '  List<ModelMember> members=[];\n  List<ModelMember> deletedMembers=[];\n')
+controller.write_text(controller_text)
