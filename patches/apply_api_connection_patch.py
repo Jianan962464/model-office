@@ -52,7 +52,7 @@ replacement="""     helperText:'普通文本输入，可使用输入法工具栏
     const SizedBox(height:12),
     SizedBox(width:double.infinity,child:OutlinedButton.icon(
      onPressed:testing?null:()async{
-      if(url.text.trim().isEmpty||key.text.trim().isEmpty){set(()=>{testPassed=false;testMessage='请先填写 Base URL 和 API Key';});return;}
+      if(url.text.trim().isEmpty||key.text.trim().isEmpty){set(() {testPassed=false;testMessage='请先填写 Base URL 和 API Key';}); return;}
       set(()=>{testing=true;tested=false;testMessage='正在验证地址、鉴权和模型接口…';});
       try{final result=await context.read<AppController>().api.testApiConnection(baseUrl:url.text.trim(),key:key.text.trim());if(ctx.mounted)set(()=>{tested=true;testPassed=true;testMessage=result;});}
       catch(e){if(ctx.mounted)set(()=>{tested=false;testPassed=false;testMessage=e.toString().replaceFirst('Exception: ','');});}
