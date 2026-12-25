@@ -39,6 +39,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 patches/apply_api_connection_patch.py
+      - name: Apply shared API credential inheritance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 patches/apply_shared_credentials_patch.py
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
