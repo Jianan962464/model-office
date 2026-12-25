@@ -189,5 +189,22 @@ class _MembersPageState extends State<MembersPage>{
    Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(count.toString(),style:const TextStyle(fontSize:19,fontWeight:FontWeight.w700)),
     Text(label,style:const TextStyle(fontSize:12,color:Colors.black54))])]));\n"""
 ms = ms[:start] + head + ms[end:]
+ms = ms.replace('set(()=>{','set(() {')
+ms = ms.replace('index.clamp(0,8)*30','index.clamp(0,8).toInt()*30')
 members.write_text(ms)
-print('member management enhancements applied')
+
+# Consistent, smoother route transitions across the app.
+main = Path('lib/main.dart')
+mainText = main.read_text()
+if 'pageTransitionsTheme:' not in mainText:
+    mainText = mainText.replace(
+        'scaffoldBackgroundColor:const Color(0xFFF3F5F8),',
+        """pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+      }),
+      scaffoldBackgroundColor:const Color(0xFFF3F5F8),""")
+    main.write_text(mainText)
+print('member management and motion enhancements applied')
