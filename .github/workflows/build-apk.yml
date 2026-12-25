@@ -146,7 +146,7 @@ jobs:
           for permission in ('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'):
               marker = f'android:name="{permission}"'
               if marker not in s:
-                  s = s.replace('<application', f'<uses-permission android:name="{permission}" />\\n    <application', 1)
+                  s = s.replace('<application', f'<uses-permission android:name="{permission}" />' + chr(10) + '    <application', 1)
           s, n = re.subn(r'android:label="[^"]*"', 'android:label="Model Office"', s, count=1)
           if n == 0:
               s = s.replace('<application', '<application android:label="Model Office"', 1)
