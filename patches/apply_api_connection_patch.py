@@ -85,7 +85,7 @@ if 'List<ModelMember> deletedMembers' not in cs:
         if "members=(await db.all('members',where:'deleted=0'" in line and 'deletedMembers=' not in line:
             indent = line[:len(line)-len(line.lstrip())]
             rebuilt.append(indent + "deletedMembers=(await db.all('members',where:'deleted=1',order:'created_at DESC')).map(ModelMember.fromMap).toList();")
-    cs = '\\n'.join(rebuilt) + '\\n'
+    cs = '\n'.join(rebuilt) + '\n'
     marker = "  Future<void> _ensureDirectChat(ModelMember m) async {"
     methods = """  Future<void> restoreMember(ModelMember m) async {
     await db.update('members',{'deleted':0,'enabled':1},'id=?',[m.id]);
