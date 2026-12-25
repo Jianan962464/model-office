@@ -114,3 +114,42 @@ s=s.replace("deleted:m.deleted,createdAt:m.createdAt);",
             "deleted:m.deleted,createdAt:m.createdAt,useOwnCredentials:m.useOwnCredentials,baseUrlOverride:m.baseUrlOverride);")
 p.write_text(s)
 print('Shared API credential inheritance and secure member override core applied.')
+
+
+# Expose the optional per-member credential override in the member creation flow.
+p = Path('lib/screens/members.dart')
+s = p.read_text()
+s = s.replace(
+"""  ApiProfile api=c.apis.first; final name=TextEditingController(),model=TextEditingController(); List<String> found=[]; bool busy=false;""",
+"""  ApiProfile api=c.apis.first;
+  final name=TextEditingController(),model=TextEditingController();
+  final ownKey=TextEditingController(),ownBase=TextEditingController();
+  List<String> found=[]; bool busy=false; bool useOwn=false; String? formError;""")
+s = s.replace(
+"""   TextField(controller:model,decoration:const InputDecoration(labelText:'模型 ID')),""",
+"""   TextField(controller:model,decoration:const InputDecoration(labelText:'模型 ID')),
+   SwitchListTile(
+    contentPadding:EdgeInsets.zero,
+    title:const Text('为此成员单独设置 API Key'),
+    subtitle:const Text('默认继承上方 API 配置；开启后仅此成员使用独立凭证'),
+    value:useOwn,onChanged:(v)=>set(()=>useOwn=v)),
+   if(useOwn)TextField(controller:ownKey,keyboardType:TextInputType.text,obscureText:false,
+    autocorrect:false,enableSuggestions:true,maxLines:1,
+    decoration:const InputDecoration(labelText:'成员独立 API Key')),
+   if(useOwn)TextField(controller:ownBase,keyboardType:TextInputType.url,autocorrect:false,
+    decoration:const InputDecoration(labelText:'独立 Base URL（可选）')),
+   if(formError!=null)Align(alignment:Alignment.centerLeft,child:Text(formError!,style:const TextStyle(color:Colors.red))),""")
+s = s.replace(
+"""   try{await c.testModel(api,model.text.trim());await c.addMember(apiId:api.id,name:name.text.trim(),modelId:model.text.trim());if(ctx.mounted)Navigator.pop(ctx);}
+   catch(e){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text('模型实际调用测试失败：$e')));}""",
+"""   if(useOwn&&ownKey.text.trim().isEmpty){set(()=>formError='请填写成员独立 API Key');return;}
+   try{
+    await c.testMemberCredentials(api,name.text.trim(),model.text.trim(),
+      useOwnCredentials:useOwn,memberApiKey:useOwn?ownKey.text.trim():null,
+      baseUrlOverride:useOwn&&ownBase.text.trim().isNotEmpty?ownBase.text.trim():null);
+    await c.addMember(apiId:api.id,name:name.text.trim(),modelId:model.text.trim(),
+      useOwnCredentials:useOwn,memberApiKey:useOwn?ownKey.text.trim():null,
+      baseUrlOverride:useOwn&&ownBase.text.trim().isNotEmpty?ownBase.text.trim():null);
+    if(ctx.mounted)Navigator.pop(ctx);
+   } catch(e){if(ctx.mounted)set(()=>formError='模型实际调用测试失败：$e');}""")
+p.write_text(s)
