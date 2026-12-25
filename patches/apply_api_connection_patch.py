@@ -68,5 +68,6 @@ needle="    FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text(
 replacement="    FilledButton(onPressed:tested&&testPassed==true?()=>Navigator.pop(ctx,true):null,child:const Text('保存配置'))],"
 assert needle in s
 s=s.replace(needle,replacement,1)
+s=s.replace('set(()=>{', 'set(() {')
 p.write_text(s)
 print('API connection-test patch applied')
