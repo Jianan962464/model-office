@@ -33,6 +33,11 @@ jobs:
             rm -rf .build_source
           fi
           test -f pubspec.yaml
+      - name: Apply API connection-test implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 patches/apply_api_connection_patch.py
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
