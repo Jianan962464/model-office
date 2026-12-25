@@ -1,4 +1,5 @@
 name: Build Model Office APK
+# Rebuild trigger: member management and motion polish
 on:
   workflow_dispatch:
   push:
