@@ -33,6 +33,82 @@ jobs:
             rm -rf .build_source
           fi
           test -f pubspec.yaml
+      - name: Generate guaranteed Model Office branding assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets/branding
+          python3 - <<'PY'
+          import math, struct, zlib
+          from pathlib import Path
+
+          W = H = 1024
+
+          def png(path, pixels):
+              raw = b''.join(b'\x00' + bytes(pixels[y*W*4:(y+1)*W*4]) for y in range(H))
+              def chunk(t, d):
+                  return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t+d) & 0xffffffff)
+              data = b'\x89PNG\r\n\x1a\n'
+              data += chunk(b'IHDR', struct.pack('>2I5B', W, H, 8, 6, 0, 0, 0))
+              data += chunk(b'IDAT', zlib.compress(raw, 9))
+              data += chunk(b'IEND', b'')
+              Path(path).write_bytes(data)
+
+          def inside(x, y, poly):
+              c = False
+              j = len(poly)-1
+              for i in range(len(poly)):
+                  xi, yi = poly[i]; xj, yj = poly[j]
+                  if ((yi > y) != (yj > y)) and (x < (xj-xi)*(y-yi)/(yj-yi+1e-12)+xi):
+                      c = not c
+                  j = i
+              return c
+
+          # A distinctive interlocking M mark, kept within Android adaptive-icon safe area.
+          mark = [(270,300),(390,300),(512,465),(634,300),(754,300),(754,724),
+                  (634,724),(634,475),(512,620),(390,475),(390,724),(270,724)]
+          bg=[]; fg=[]
+          for y in range(H):
+              for x in range(W):
+                  t=(x+y)/(W+H)
+                  bg.extend((int(14+22*t), int(65+90*t), int(112+105*t), 255))
+                  fg.extend((255,255,255,255 if inside(x,y,mark) else 0))
+          png('assets/branding/app_icon.png', bg)
+          png('assets/branding/app_icon_foreground.png', fg)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('pubspec.yaml')
+          s=p.read_text()
+          if 'flutter_launcher_icons:' not in s:
+              s += """
+
+          dev_dependencies:
+            flutter_launcher_icons: ^0.14.4
+
+          flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: assets/branding/app_icon.png
+            adaptive_icon_background: "#124F82"
+            adaptive_icon_foreground: assets/branding/app_icon_foreground.png
+            min_sdk_android: 21
+          """
+          else:
+              # Replace any old icon configuration with the verified generated assets.
+              import re
+              s=re.sub(r'(?ms)^flutter_launcher_icons:\s*\n(?:^[ \t].*\n?)*', '''flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: assets/branding/app_icon.png
+            adaptive_icon_background: "#124F82"
+            adaptive_icon_foreground: assets/branding/app_icon_foreground.png
+            min_sdk_android: 21
+          ''', s)
+          if 'flutter_launcher_icons:' not in s:
+              raise SystemExit('Could not configure flutter_launcher_icons')
+          p.write_text(s)
+          PY
       - name: Generate Android platform if missing
         run: |
           if [ ! -d android ]; then
@@ -41,7 +117,8 @@ jobs:
       - name: Set Android launcher display name
         shell: bash
         run: |
-          python3 - <<'PYCODE'
+          set -euo pipefail
+          python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path('android/app/src/main/AndroidManifest.xml')
@@ -52,18 +129,24 @@ jobs:
           if n == 0:
               s = s.replace('<application', '<application android:label="Model Office"', 1)
           p.write_text(s)
-          print('Launcher label set to Model Office')
-          print([line.strip() for line in s.splitlines() if 'android:label=' in line])
-          PYCODE
+          if 'android:label="Model Office"' not in s:
+              raise SystemExit('Launcher label was not set')
+          print('Verified Android launcher label: Model Office')
+          PY
       - name: Resolve dependencies
         run: flutter pub get
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
-      - name: Verify launcher resources and label
+      - name: Verify launcher name and icon files
+        shell: bash
         run: |
-          test -f android/app/src/main/AndroidManifest.xml
+          set -euo pipefail
           grep -q 'android:label="Model Office"' android/app/src/main/AndroidManifest.xml
-          find android/app/src/main/res -type f \( -name 'ic_launcher.png' -o -name 'ic_launcher_foreground.png' \) -print
+          test -s assets/branding/app_icon.png
+          test -s assets/branding/app_icon_foreground.png
+          COUNT=$(find android/app/src/main/res -type f -name 'ic_launcher.png' | wc -l)
+          echo "Generated launcher icon files: $COUNT"
+          test "$COUNT" -ge 4
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
