@@ -107,7 +107,7 @@ p.write_text(s)
 p=Path('lib/screens/members.dart'); s=p.read_text()
 marker="""   Padding(padding:const EdgeInsets.fromLTRB(16,12,16,6),child:Row(children:[
     Expanded(child:Text(showDeleted?'已删除成员':'模型成员',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w700))),"""
-replacement="""   if(c.apis.isNotEmpty) Padding(padding:const EdgeInsets.fromLTRB(14,10,14,2),child:Card(elevation:0,child:ExpansionTile(title:Text('供应商 API 配置 ('+c.apis.length.toString()+')'),children:c.apis.map((a)=>ListTile(dense:true,title:Text(a.name),subtitle:Text(a.baseUrl,maxLines:1,overflow:TextOverflow.ellipsis),trailing:PopupMenuButton<String>(onSelected:(v)async{if(v=='edit')await _editApi(context,a);if(v=='delete')await _deleteApi(context,a);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('编辑配置 / 更换 Key')),PopupMenuItem(value:'delete',child:Text('删除配置'))])).toList()))),
+replacement="""   if(c.apis.isNotEmpty) Padding(padding:const EdgeInsets.fromLTRB(14,10,14,2),child:Card(elevation:0,child:ExpansionTile(title:Text('供应商 API 配置 ('+c.apis.length.toString()+')'),children:c.apis.map((a)=>ListTile(dense:true,title:Text(a.name),subtitle:Text(a.baseUrl,maxLines:1,overflow:TextOverflow.ellipsis),trailing:PopupMenuButton<String>(onSelected:(v)async{if(v=='edit')await _editApi(context,a);if(v=='delete')await _deleteApi(context,a);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('编辑配置 / 更换 Key')),PopupMenuItem(value:'delete',child:Text('删除配置'))]))).toList()))),
    Padding(padding:const EdgeInsets.fromLTRB(16,12,16,6),child:Row(children:[
     Expanded(child:Text(showDeleted?'已删除成员':'模型成员',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w700))),"""
 if marker in s: s=s.replace(marker,replacement,1)
