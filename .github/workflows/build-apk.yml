@@ -80,6 +80,7 @@ jobs:
           python3 patches/apply_page_visual_consistency.py
           python3 patches/apply_provider_model_catalog_fix.py
           python3 patches/apply_member_page_sections.py
+          python3 patches/apply_global_input_and_member_alignment.py
           grep -q 'API 配置' lib/screens/members.dart
           grep -q '模型管理' lib/screens/members.dart
           grep -q '_apiPanel(AppController c)' lib/screens/members.dart
