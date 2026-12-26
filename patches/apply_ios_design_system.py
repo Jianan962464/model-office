@@ -450,7 +450,7 @@ s = s.replace("padding:const EdgeInsets.fromLTRB(14,0,14,12)", "padding:const Ed
 members.write_text(s)
 
 # Small grouped section heading for the API wizard.
-if "_ApiSectionLabel" not in s:
+if "class _ApiSectionLabel" not in s:
     s += """
 class _ApiSectionLabel extends StatelessWidget {
   const _ApiSectionLabel(this.label);
