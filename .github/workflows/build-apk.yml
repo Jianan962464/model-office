@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: correct escaped newlines in member page patch
+# Rebuild trigger: enforce ordinary system keyboard and exact shared member-section gutters
 on:
   workflow_dispatch:
   push:
