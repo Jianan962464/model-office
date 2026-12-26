@@ -54,6 +54,13 @@ jobs:
           grep -q 'Future<void> updateMember' lib/state/app_controller.dart
           grep -q 'fetchModelsForMember' lib/services/model_api.dart
           grep -q '_editMember(BuildContext context' lib/screens/members.dart
+      - name: Apply model-key permission filtering and member layout refinements
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 patches/apply_model_access_and_member_layout.py
+          grep -q 'GET /models/{model}' lib/services/model_api.dart
+          grep -q 'SizedBox(height:76' lib/screens/members.dart
       - name: Apply unified iOS-inspired design system
         shell: bash
         run: |
