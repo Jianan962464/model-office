@@ -151,6 +151,73 @@ jobs:
           if [ ! -d android ]; then
             flutter create --platforms=android --org com.modeloffice --project-name model_office .
           fi
+      - name: Configure permanent Android release signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name. Configure all four Android signing secrets before building a release APK."
+              exit 1
+            fi
+          done
+          mkdir -p android/app
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/model-office-release.jks
+          keytool -list -keystore android/app/model-office-release.jks -storepass "$ANDROID_STORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          GRADLE_FILE=""
+          if [ -f android/app/build.gradle.kts ]; then
+            GRADLE_FILE=android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            GRADLE_FILE=android/app/build.gradle
+          else
+            echo "::error::Android app Gradle file not found"
+            exit 1
+          fi
+          python3 - "$GRADLE_FILE" <<'PY'
+          from pathlib import Path
+          import re, sys
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          if p.suffix == ".kts":
+              block = '''
+          signingConfigs {
+              create("release") {
+                  keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                  keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                  storePassword = System.getenv("ANDROID_STORE_PASSWORD")
+              }
+          }
+          '''
+              s = re.sub(r'(?m)^android\s*\{', 'android {\n' + block, s, count=1)
+              s = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)', 'signingConfig = signingConfigs.getByName("release")', s)
+              if 'signingConfig = signingConfigs.getByName("release")' not in s:
+                  s = re.sub(r'(?m)^\s*release\s*\{', lambda m: m.group(0) + '\n            signingConfig = signingConfigs.getByName("release")', s, count=1)
+          else:
+              block = '''
+          signingConfigs {
+              release {
+                  keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                  keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+                  storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
+                  storePassword System.getenv('ANDROID_STORE_PASSWORD')
+              }
+          }
+          '''
+              s = re.sub(r'(?m)^android\s*\{', 'android {\n' + block, s, count=1)
+              s = re.sub(r'signingConfig\s+signingConfigs\.debug', 'signingConfig signingConfigs.release', s)
+              if 'signingConfig signingConfigs.release' not in s:
+                  s = re.sub(r'(?m)^\s*release\s*\{', lambda m: m.group(0) + '\n            signingConfig signingConfigs.release', s, count=1)
+          if 'signingConfigs' not in s or 'signingConfigs.release' not in s:
+              raise SystemExit('Could not configure release signing in Gradle file')
+          p.write_text(s)
+          print(f'Configured permanent release signing in {p}')
+          PY
       - name: Set Android launcher display name
         shell: bash
         run: |
@@ -195,7 +262,13 @@ jobs:
           test "$COUNT" -ge 4
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --release
+      - name: Build APK with permanent release certificate
+        run: flutter build apk --release
+        env:
+          ANDROID_KEYSTORE_PATH: android/app/model-office-release.jks
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: model-office-android
