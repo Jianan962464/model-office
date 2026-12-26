@@ -82,3 +82,5 @@ if needle in s:
     s = s.replace(needle, "Text(label,style:const TextStyle(fontSize:12,color:Colors.black54))])])));", 1)
 p.write_text(s)
 print("Model permission verification and member metric sizing applied.")
+
+# Rebuild trigger: execute refinements after the unified design-system patch.
