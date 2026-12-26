@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: member management and motion polish
+# Rebuild trigger: unified iOS-inspired design system and spacious API setup
 on:
   workflow_dispatch:
   push:
@@ -54,11 +54,14 @@ jobs:
           grep -q 'Future<void> updateMember' lib/state/app_controller.dart
           grep -q 'fetchModelsForMember' lib/services/model_api.dart
           grep -q '_editMember(BuildContext context' lib/screens/members.dart
-      - name: Apply Liquid Glass navigation and motion polish
+      - name: Apply unified iOS-inspired design system
         shell: bash
         run: |
           set -euo pipefail
-          python3 patches/apply_liquid_glass_ui_patch.py
+          python3 patches/apply_ios_design_system.py
+          grep -q 'CupertinoTabBar' lib/screens/shell.dart
+          grep -q '添加 API 配置' lib/screens/members.dart
+          grep -q '测试连接' lib/screens/members.dart
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
