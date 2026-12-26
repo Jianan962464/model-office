@@ -268,7 +268,7 @@ jobs:
       - name: Build APK with permanent release certificate
         run: flutter build apk --release
         env:
-          ANDROID_KEYSTORE_PATH: android/app/model-office-release.jks
+          ANDROID_KEYSTORE_PATH: model-office-release.jks
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
