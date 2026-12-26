@@ -213,8 +213,11 @@ jobs:
               s = re.sub(r'signingConfig\s+signingConfigs\.debug', 'signingConfig signingConfigs.release', s)
               if 'signingConfig signingConfigs.release' not in s:
                   s = re.sub(r'(?m)^\s*release\s*\{', lambda m: m.group(0) + '\n            signingConfig signingConfigs.release', s, count=1)
-          if 'signingConfigs' not in s or 'signingConfigs.release' not in s:
+          expected = 'signingConfigs.getByName("release")' if p.suffix == ".kts" else 'signingConfigs.release'
+          if 'signingConfigs' not in s or expected not in s:
               raise SystemExit('Could not configure release signing in Gradle file')
+          if 'com.modeloffice.model_office' not in s:
+              raise SystemExit('Unexpected Android applicationId; expected com.modeloffice.model_office')
           p.write_text(s)
           print(f'Configured permanent release signing in {p}')
           PY
