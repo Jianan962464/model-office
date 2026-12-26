@@ -128,7 +128,6 @@ class ModelOfficeApp extends StatelessWidget {
 
 shell = Path("lib/screens/shell.dart")
 shell.write_text("""import 'dart:ui' as ui;
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/app_controller.dart';
@@ -151,38 +150,48 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<AppController>();
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       extendBody: true,
       body: SafeArea(
         bottom: false,
         child: controller.loading
-          ? const Center(child: CupertinoActivityIndicator(radius: 14))
+          ? const Center(child: CircularProgressIndicator())
           : IndexedStack(index: index, children: pages),
       ),
       bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         top: false,
-        child: ClipRect(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(26),
           child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
             child: Container(
-              decoration: const BoxDecoration(
-                color: Color(0xF7FFFFFF),
-                border: Border(top: BorderSide(color: Color(0xFFE5E5EA), width: 0.6)),
+              decoration: BoxDecoration(
+                color: dark ? const Color(0xCC202832) : const Color(0xDDFBFCFE),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: dark ? Colors.white.withOpacity(.12) : const Color(0xFFFFFFFF),
+                  width: 1,
+                ),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x180D2438), blurRadius: 24, offset: Offset(0, 8)),
+                ],
               ),
-              child: CupertinoTabBar(
-                height: 52,
-                backgroundColor: const Color(0x00FFFFFF),
-                activeColor: const Color(0xFF007AFF),
-                inactiveColor: const Color(0xFF8E8E93),
-                currentIndex: index,
-                onTap: (value) => setState(() => index = value),
-                border: const Border(top: BorderSide(color: Color(0x00000000))),
-                items: const [
-                  BottomNavigationBarItem(icon: Icon(CupertinoIcons.square_grid_2x2), label: '工作台'),
-                  BottomNavigationBarItem(icon: Icon(CupertinoIcons.chat_bubble_2), label: '聊天'),
-                  BottomNavigationBarItem(icon: Icon(CupertinoIcons.person_2), label: '成员'),
-                  BottomNavigationBarItem(icon: Icon(CupertinoIcons.checkmark_circle), label: '任务'),
-                  BottomNavigationBarItem(icon: Icon(CupertinoIcons.archivebox), label: '档案'),
+              child: NavigationBar(
+                height: 66,
+                elevation: 0,
+                backgroundColor: Colors.transparent,
+                indicatorColor: Theme.of(context).colorScheme.primary.withOpacity(.12),
+                selectedIndex: index,
+                onDestinationSelected: (value) => setState(() => index = value),
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                destinations: const [
+                  NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard_rounded), label: '工作台'),
+                  NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble_rounded), label: '聊天'),
+                  NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups_rounded), label: '成员'),
+                  NavigationDestination(icon: Icon(Icons.task_alt_outlined), selectedIcon: Icon(Icons.task_alt_rounded), label: '任务'),
+                  NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2_rounded), label: '档案'),
                 ],
               ),
             ),
@@ -329,7 +338,7 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                         keyboardType: TextInputType.text,
                         textCapitalization: TextCapitalization.none,
                         autocorrect: false,
-                        enableSuggestions: false,
+                        enableSuggestions: true,
                         enableInteractiveSelection: true,
                         smartDashesType: SmartDashesType.disabled,
                         smartQuotesType: SmartQuotesType.disabled,
