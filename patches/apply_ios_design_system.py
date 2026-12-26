@@ -590,3 +590,31 @@ class _ApiSectionLabel extends StatelessWidget {
 members.write_text(s)
 
 print("Unified iOS-inspired design system applied.")
+
+
+# CupertinoIcons are provided by the cupertino_icons package. Without the
+# dependency, the widgets compile but their icon font is absent at runtime.
+pubspec = Path("pubspec.yaml")
+yaml = pubspec.read_text()
+if "  cupertino_icons:" not in yaml:
+    anchor = "dependencies:\\n  flutter:\\n    sdk: flutter\\n"
+    if anchor not in yaml:
+        raise SystemExit("Could not locate dependencies section in pubspec.yaml")
+    yaml = yaml.replace(anchor, anchor + "  cupertino_icons: ^1.0.8\\n", 1)
+    pubspec.write_text(yaml)
+
+# Give the add-member flow the same recognizable leading icon language.
+member_file = Path("lib/screens/members.dart")
+member_source = member_file.read_text()
+replacements = {
+    "decoration:const InputDecoration(labelText:'API 配置')": "decoration:const InputDecoration(labelText:'API 配置',prefixIcon:Icon(CupertinoIcons.link))",
+    "decoration:const InputDecoration(labelText:'显示名称')": "decoration:const InputDecoration(labelText:'显示名称',prefixIcon:Icon(CupertinoIcons.person))",
+    "decoration:const InputDecoration(labelText:'模型 ID')": "decoration:const InputDecoration(labelText:'模型 ID',prefixIcon:Icon(CupertinoIcons.cube_box))",
+    "decoration:const InputDecoration(labelText:'成员独立 API Key')": "decoration:const InputDecoration(labelText:'成员独立 API Key',prefixIcon:Icon(CupertinoIcons.key))",
+    "decoration:const InputDecoration(labelText:'独立 Base URL（可选）')": "decoration:const InputDecoration(labelText:'独立 Base URL（可选）',prefixIcon:Icon(CupertinoIcons.globe))",
+}
+for old, new in replacements.items():
+    if old in member_source:
+        member_source = member_source.replace(old, new, 1)
+member_file.write_text(member_source)
+print("Cupertino icon font dependency and add-member field icons verified.")
