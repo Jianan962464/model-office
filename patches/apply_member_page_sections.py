@@ -1,7 +1,5 @@
 from pathlib import Path
 p=Path('lib/screens/members.dart'); s=p.read_text()
-s=s.replace("import 'chats.dart';\\n", '')
-s=s.replace(' Future<void> _rename(', ' // ignore: unused_element\\n Future<void> _rename(', 1)
 start=s.index(' @override Widget build(BuildContext context){'); end=s.index(' Widget _metric(',start)
 new=r'''
  @override Widget build(BuildContext context){
@@ -94,9 +92,14 @@ new=r'''
  }
 '''
 s=s[:start]+new+'\n'+s[end:]
-s=s.replace(" bool showDeleted=false;\n String query='';"," bool showDeleted=false;\n int section=0;\n String query='';",1)
+old_fields=" bool showDeleted=false;\n String query='';"
+if old_fields not in s:
+    raise SystemExit('MembersPage state fields anchor not found')
+s=s.replace(old_fields," bool showDeleted=false;\n int section=0;\n String query='';",1)
 s=s.replace(' Future<void> _addMember(BuildContext context) async {',' Future<void> _addMember(BuildContext context,{ApiProfile? initialApi}) async {',1)
 s=s.replace('  ApiProfile api = c.apis.first;','  ApiProfile api = initialApi ?? c.apis.first;',1)
+if 'int section=0;' not in s:
+    raise SystemExit('Section state was not inserted')
 p.write_text(s)
 print('Member page three sections applied.')
 
