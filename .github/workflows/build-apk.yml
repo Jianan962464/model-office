@@ -54,13 +54,6 @@ jobs:
           grep -q 'Future<void> updateMember' lib/state/app_controller.dart
           grep -q 'fetchModelsForMember' lib/services/model_api.dart
           grep -q '_editMember(BuildContext context' lib/screens/members.dart
-      - name: Apply model-key permission filtering and member layout refinements
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 patches/apply_model_access_and_member_layout.py
-          grep -q 'GET /models/{model}' lib/services/model_api.dart
-          grep -q 'SizedBox(height:76' lib/screens/members.dart
       - name: Apply unified iOS-inspired design system
         shell: bash
         run: |
@@ -71,6 +64,13 @@ jobs:
           grep -q '添加 API 配置' lib/screens/members.dart
           grep -q '测试连接' lib/screens/members.dart
           grep -q 'cupertino_icons:' pubspec.yaml
+      - name: Apply model-key permission filtering and member layout refinements
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 patches/apply_model_access_and_member_layout.py
+          grep -q 'GET /models/{model}' lib/services/model_api.dart
+          grep -q 'SizedBox(height:76' lib/screens/members.dart
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
