@@ -447,6 +447,27 @@ s = s.replace("padding:const EdgeInsets.fromLTRB(16,0,16,10)", "padding:const Ed
 s = s.replace("padding:const EdgeInsets.symmetric(horizontal:16)", "padding:const EdgeInsets.symmetric(horizontal:20)")
 s = s.replace("borderRadius:BorderRadius.circular(15),side:const BorderSide(color:Color(0xFFE7ECF1))", "borderRadius:BorderRadius.circular(16),side:const BorderSide(color:Color(0xFFE5E5EA))")
 s = s.replace("padding:const EdgeInsets.fromLTRB(14,0,14,12)", "padding:const EdgeInsets.fromLTRB(20,0,20,16)")
+old_segment = """SegmentedButton<bool>(segments:const [ButtonSegment(value:false,label:Text('正常')),ButtonSegment(value:true,label:Text('回收站'))],
+     selected:{showDeleted},showSelectedIcon:false,onSelectionChanged:(v)=>setState(()=>showDeleted=v)),"""
+new_segment = """CupertinoSlidingSegmentedControl<bool>(
+     groupValue: showDeleted,
+     backgroundColor: const Color(0xFFE5E5EA),
+     thumbColor: Colors.white,
+     children: const {
+      false: Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: Text('正常')),
+      true: Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7), child: Text('回收站')),
+     },
+     onValueChanged: (value) { if (value != null) setState(() => showDeleted = value); },
+    ),"""
+if old_segment in s:
+    s = s.replace(old_segment, new_segment, 1)
+s = s.replace(
+    "decoration:BoxDecoration(color:const Color(0xFFF1F5F9),borderRadius:BorderRadius.circular(14)),",
+    "decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16),border:Border.all(color:const Color(0xFFE5E5EA),width:.7)),",
+    1,
+)
+members.write_text(s)
+
 members.write_text(s)
 
 # Small grouped section heading for the API wizard.
