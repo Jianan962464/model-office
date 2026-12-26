@@ -59,7 +59,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 patches/apply_ios_design_system.py
-          grep -q 'CupertinoTabBar' lib/screens/shell.dart
+          grep -q 'NavigationDestinationLabelBehavior.alwaysShow' lib/screens/shell.dart
+          grep -q 'height: 66' lib/screens/shell.dart
           grep -q '添加 API 配置' lib/screens/members.dart
           grep -q '测试连接' lib/screens/members.dart
           grep -q 'cupertino_icons:' pubspec.yaml
@@ -74,82 +75,16 @@ jobs:
           name: model-office-source
           path: /tmp/model-office-source.zip
           if-no-files-found: error
-      - name: Generate guaranteed Model Office branding assets
+      - name: Verify approved Model Office branding asset without overwriting it
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p assets/branding
-          python3 - <<'PY'
-          import math, struct, zlib
-          from pathlib import Path
-
-          W = H = 1024
-
-          def png(path, pixels):
-              raw = b''.join(b'\x00' + bytes(pixels[y*W*4:(y+1)*W*4]) for y in range(H))
-              def chunk(t, d):
-                  return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t+d) & 0xffffffff)
-              data = b'\x89PNG\r\n\x1a\n'
-              data += chunk(b'IHDR', struct.pack('>2I5B', W, H, 8, 6, 0, 0, 0))
-              data += chunk(b'IDAT', zlib.compress(raw, 9))
-              data += chunk(b'IEND', b'')
-              Path(path).write_bytes(data)
-
-          def inside(x, y, poly):
-              c = False
-              j = len(poly)-1
-              for i in range(len(poly)):
-                  xi, yi = poly[i]; xj, yj = poly[j]
-                  if ((yi > y) != (yj > y)) and (x < (xj-xi)*(y-yi)/(yj-yi+1e-12)+xi):
-                      c = not c
-                  j = i
-              return c
-
-          # A distinctive interlocking M mark, kept within Android adaptive-icon safe area.
-          mark = [(270,300),(390,300),(512,465),(634,300),(754,300),(754,724),
-                  (634,724),(634,475),(512,620),(390,475),(390,724),(270,724)]
-          bg=[]; fg=[]
-          for y in range(H):
-              for x in range(W):
-                  t=(x+y)/(W+H)
-                  bg.extend((int(14+22*t), int(65+90*t), int(112+105*t), 255))
-                  fg.extend((255,255,255,255 if inside(x,y,mark) else 0))
-          png('assets/branding/app_icon.png', bg)
-          png('assets/branding/app_icon_foreground.png', fg)
-          PY
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('pubspec.yaml')
-          s=p.read_text()
-          if 'flutter_launcher_icons:' not in s:
-              s += """
-
-          dev_dependencies:
-            flutter_launcher_icons: ^0.14.4
-
-          flutter_launcher_icons:
-            android: true
-            ios: false
-            image_path: assets/branding/app_icon.png
-            adaptive_icon_background: "#124F82"
-            adaptive_icon_foreground: assets/branding/app_icon_foreground.png
-            min_sdk_android: 21
-          """
-          else:
-              # Replace any old icon configuration with the verified generated assets.
-              import re
-              s=re.sub(r'(?ms)^flutter_launcher_icons:\s*\n(?:^[ \t].*\n?)*', '''flutter_launcher_icons:
-            android: true
-            ios: false
-            image_path: assets/branding/app_icon.png
-            adaptive_icon_background: "#124F82"
-            adaptive_icon_foreground: assets/branding/app_icon_foreground.png
-            min_sdk_android: 21
-          ''', s)
-          if 'flutter_launcher_icons:' not in s:
-              raise SystemExit('Could not configure flutter_launcher_icons')
-          p.write_text(s)
-          PY
+          test -s assets/branding/app_icon.png
+          ACTUAL="$(sha256sum assets/branding/app_icon.png | cut -d' ' -f1)"
+          EXPECTED="6e3da6ac98adb1280fb647a3060d942e26ee6745d3e717424309018847abfb06"
+          test "$ACTUAL" = "$EXPECTED" || { echo "Approved app icon asset changed unexpectedly: $ACTUAL"; exit 1; }
+          grep -q 'image_path: assets/branding/app_icon.png' pubspec.yaml
+          echo "Verified approved Model Office icon; original design asset preserved."
       - name: Generate Android platform if missing
         run: |
           if [ ! -d android ]; then
