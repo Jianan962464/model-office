@@ -534,5 +534,6 @@ class _ApiSectionLabel extends StatelessWidget {
       letterSpacing: .7, color: Color(0xFF8E8E93)));
 }
 """
+members.write_text(s)
 
 print("Unified iOS-inspired design system applied.")
