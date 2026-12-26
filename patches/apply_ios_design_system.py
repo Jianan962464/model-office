@@ -321,7 +321,7 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                         autocorrect: false,
                         enableSuggestions: false,
                         decoration: const InputDecoration(labelText: 'Base URL', hintText: 'https://example.com/v1'),
-                        onChanged: (_) => setDialogState(() { tested = false; message = null; }),
+                        onChanged: (_) => setDialogState(() { tested = false; modelsFetched = false; availableModels = []; message = null; modelError = null; }),
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -340,7 +340,7 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                           hintText: '粘贴 API Key',
                           helperText: '密钥将安全保存在本机，不会显示在配置列表中。',
                         ),
-                        onChanged: (_) => setDialogState(() { tested = false; message = null; }),
+                        onChanged: (_) => setDialogState(() { tested = false; modelsFetched = false; availableModels = []; message = null; modelError = null; }),
                       ),
                       const SizedBox(height: 22),
                       const _ApiSectionLabel('连接测试'),
