@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: verified iOS design patch with helper persistence fix
+# Rebuild trigger: iOS API setup includes connection verification and model catalogue retrieval
 on:
   workflow_dispatch:
   push:
