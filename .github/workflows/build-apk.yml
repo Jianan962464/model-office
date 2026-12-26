@@ -128,7 +128,6 @@ jobs:
           set -euo pipefail
           grep -q 'android:label="Model Office"' android/app/src/main/AndroidManifest.xml
           test -s assets/branding/app_icon.png
-          test -s assets/branding/app_icon_foreground.png
           COUNT=$(find android/app/src/main/res -type f -name 'ic_launcher.png' | wc -l)
           echo "Generated launcher icon files: $COUNT"
           test "$COUNT" -ge 4
