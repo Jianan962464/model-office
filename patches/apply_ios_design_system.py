@@ -597,10 +597,10 @@ print("Unified iOS-inspired design system applied.")
 pubspec = Path("pubspec.yaml")
 yaml = pubspec.read_text()
 if "  cupertino_icons:" not in yaml:
-    anchor = "dependencies:\\n  flutter:\\n    sdk: flutter\\n"
+    anchor = "dependencies:\n  flutter:\n    sdk: flutter\n"
     if anchor not in yaml:
         raise SystemExit("Could not locate dependencies section in pubspec.yaml")
-    yaml = yaml.replace(anchor, anchor + "  cupertino_icons: ^1.0.8\\n", 1)
+    yaml = yaml.replace(anchor, anchor + "  cupertino_icons: ^1.0.8\n", 1)
     pubspec.write_text(yaml)
 
 # Give the add-member flow the same recognizable leading icon language.
