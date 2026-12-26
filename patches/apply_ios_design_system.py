@@ -610,7 +610,7 @@ replacements = {
     "decoration:const InputDecoration(labelText:'API 配置')": "decoration:const InputDecoration(labelText:'API 配置',prefixIcon:Icon(CupertinoIcons.link))",
     "decoration:const InputDecoration(labelText:'显示名称')": "decoration:const InputDecoration(labelText:'显示名称',prefixIcon:Icon(CupertinoIcons.person))",
     "decoration:const InputDecoration(labelText:'模型 ID')": "decoration:const InputDecoration(labelText:'模型 ID',prefixIcon:Icon(CupertinoIcons.cube_box))",
-    "decoration:const InputDecoration(labelText:'成员独立 API Key')": "decoration:const InputDecoration(labelText:'成员独立 API Key',prefixIcon:Icon(CupertinoIcons.key))",
+    "decoration:const InputDecoration(labelText:'成员独立 API Key')": "decoration:const InputDecoration(labelText:'成员独立 API Key',prefixIcon:Icon(CupertinoIcons.lock))",
     "decoration:const InputDecoration(labelText:'独立 Base URL（可选）')": "decoration:const InputDecoration(labelText:'独立 Base URL（可选）',prefixIcon:Icon(CupertinoIcons.globe))",
 }
 for old, new in replacements.items():
