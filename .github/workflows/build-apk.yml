@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: member management sections Dart syntax correction and full APK validation
+# Rebuild trigger: remove remaining member page analyzer warnings
 on:
   workflow_dispatch:
   push:
