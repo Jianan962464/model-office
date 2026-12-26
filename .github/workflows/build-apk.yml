@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: unified iOS-inspired design system and spacious API setup
+# Rebuild trigger: complete iOS design system, spacious API setup, and member-screen refinements
 on:
   workflow_dispatch:
   push:
