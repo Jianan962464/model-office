@@ -1,5 +1,7 @@
 from pathlib import Path
 p=Path('lib/screens/members.dart'); s=p.read_text()
+s=s.replace("import 'chats.dart';\\n", '')
+s=s.replace(' Future<void> _rename(', ' // ignore: unused_element\\n Future<void> _rename(', 1)
 start=s.index(' @override Widget build(BuildContext context){'); end=s.index(' Widget _metric(',start)
 new=r'''
  @override Widget build(BuildContext context){
