@@ -71,11 +71,6 @@ jobs:
           python3 patches/apply_model_access_and_member_layout.py
           grep -q 'GET /models/{model}' lib/services/model_api.dart
           grep -q 'SizedBox(height:76' lib/screens/members.dart
-      - name: Apply runtime safety and response parsing fixes
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 patches/apply_runtime_safety_patch.py
       - name: Redesign add-member flow to match approved Model Office UI
         shell: bash
         run: |
@@ -93,6 +88,11 @@ jobs:
           grep -q '04 拉取并选择模型' lib/screens/members.dart
           grep -q '测试模型并创建成员' lib/screens/members.dart
           grep -q 'maxHeight: MediaQuery.sizeOf(dialogContext).height \* .94' lib/screens/members.dart
+      - name: Apply runtime safety and response parsing fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 patches/apply_runtime_safety_patch.py
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
