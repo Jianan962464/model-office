@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: iOS API setup includes connection verification and model catalogue retrieval
+# Rebuild trigger: member management sections Dart syntax correction and full APK validation
 on:
   workflow_dispatch:
   push:
