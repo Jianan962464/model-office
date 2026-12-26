@@ -237,7 +237,9 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
   final url = TextEditingController(text:selected.url);
   final key = TextEditingController();
   bool testing = false, tested = false;
-  String? message;
+  bool loadingModels = false, modelsFetched = false;
+  List<String> availableModels = [];
+  String? message, modelError;
   bool passed = false;
 
   final saved = await showDialog<bool>(
@@ -296,7 +298,10 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                             name.text = value.name;
                             url.text = value.url;
                             tested = false;
+                            modelsFetched = false;
+                            availableModels = [];
                             message = null;
+                            modelError = null;
                           });
                         },
                       ),
@@ -307,7 +312,7 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                         controller: name,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: const InputDecoration(labelText: '配置名称', hintText: '例如：我的 DeepSeek'),
-                        onChanged: (_) => setDialogState(() { tested = false; message = null; }),
+                        onChanged: (_) => setDialogState(() { tested = false; modelsFetched = false; availableModels = []; message = null; modelError = null; }),
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -369,7 +374,7 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                               setDialogState(() { passed = false; tested = false; message = '请先填写配置名称、Base URL 和 API Key。'; });
                               return;
                             }
-                            setDialogState(() { testing = true; tested = false; message = '正在验证地址、鉴权和模型接口…'; });
+                            setDialogState(() { testing = true; tested = false; modelsFetched = false; availableModels = []; modelError = null; message = '正在验证地址、鉴权和模型接口…'; });
                             try {
                               final result = await context.read<AppController>().api.testApiConnection(
                                 baseUrl: url.text.trim(), key: key.text.trim(),
@@ -397,8 +402,56 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                           ]),
                         ),
                       ),
+                      const SizedBox(height: 18),
+                      const _ApiSectionLabel('模型目录'),
+                      const SizedBox(height: 9),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: !tested || !passed || loadingModels ? null : () async {
+                            setDialogState(() { loadingModels = true; modelsFetched = false; modelError = null; });
+                            try {
+                              final models = await context.read<AppController>().modelsForCredentials(
+                                url.text.trim(), key.text.trim(),
+                              );
+                              if (dialogContext.mounted) setDialogState(() {
+                                loadingModels = false;
+                                availableModels = models;
+                                modelsFetched = models.isNotEmpty;
+                                if (models.isEmpty) modelError = '接口已连接，但没有返回可用模型。';
+                              });
+                            } catch (error) {
+                              if (dialogContext.mounted) setDialogState(() {
+                                loadingModels = false;
+                                modelsFetched = false;
+                                modelError = error.toString().replaceFirst('Exception: ', '');
+                              });
+                            }
+                          },
+                          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            if (loadingModels) ...[
+                              const SizedBox(width: 17, height: 17, child: CupertinoActivityIndicator()),
+                              const SizedBox(width: 9),
+                              const Text('正在拉取模型…'),
+                            ] else ...[
+                              const Icon(CupertinoIcons.square_stack_3d_up, size: 18),
+                              const SizedBox(width: 8),
+                              Text(modelsFetched ? '重新拉取模型列表' : '拉取模型列表'),
+                            ],
+                          ]),
+                        ),
+                      ),
+                      if (modelsFetched) Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text('已获取 ${availableModels.length} 个模型：${availableModels.take(4).join('、')}${availableModels.length > 4 ? '…' : ''}',
+                          style: const TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF34A853))),
+                      ),
+                      if (modelError != null) Padding(
+                        padding: const EdgeInsets.only(top: 9),
+                        child: Text(modelError!, style: const TextStyle(fontSize: 12, color: Color(0xFFFF3B30))),
+                      ),
                       const SizedBox(height: 5),
-                      const Text('测试通过后才能保存配置。保存后可在成员页面为多个模型成员复用。',
+                      const Text('测试连接并成功拉取模型后才能保存。保存后可在成员页面为多个模型成员复用。',
                         style: TextStyle(fontSize: 12, height: 1.4, color: Color(0xFF8E8E93))),
                     ],
                   ),
@@ -413,7 +466,7 @@ api_method = r''' Future<void> _addApi(BuildContext context) async {
                     )),
                     const SizedBox(width: 12),
                     Expanded(flex: 2, child: FilledButton(
-                      onPressed: tested && passed && !testing ? () => Navigator.pop(dialogContext, true) : null,
+                      onPressed: tested && passed && modelsFetched && !testing && !loadingModels ? () => Navigator.pop(dialogContext, true) : null,
                       child: const Text('保存配置'),
                     )),
                   ]),
