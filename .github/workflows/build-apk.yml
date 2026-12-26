@@ -79,6 +79,11 @@ jobs:
           python3 patches/fix_member_redesign_compile.py
           python3 patches/apply_page_visual_consistency.py
           python3 patches/apply_provider_model_catalog_fix.py
+          python3 patches/apply_member_page_sections.py
+          grep -q 'API 配置' lib/screens/members.dart
+          grep -q '模型管理' lib/screens/members.dart
+          grep -q '_apiPanel(AppController c)' lib/screens/members.dart
+          grep -q '_modelPanel(AppController c)' lib/screens/members.dart
           grep -q '04 拉取并选择模型' lib/screens/members.dart
           grep -q '测试模型并创建成员' lib/screens/members.dart
           grep -q 'maxHeight: MediaQuery.sizeOf(dialogContext).height \* .94' lib/screens/members.dart
