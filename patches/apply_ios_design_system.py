@@ -470,6 +470,58 @@ members.write_text(s)
 
 members.write_text(s)
 
+# Extend the same iOS visual tokens to shared Material-backed controls used by other pages.
+main_text = main.read_text()
+main_text = main_text.replace(
+    "    ),\n    home: const MainShell(),",
+    """      cupertinoOverrideTheme: const CupertinoThemeData(
+        primaryColor: Color(0xFF007AFF),
+        scaffoldBackgroundColor: Color(0xFFF2F2F7),
+        barBackgroundColor: Colors.white,
+      ),
+      iconTheme: const IconThemeData(color: Color(0xFF8E8E93), size: 22),
+      listTileTheme: ListTileThemeData(
+        iconColor: const Color(0xFF8E8E93),
+        textColor: const Color(0xFF1C1C1E),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        minVerticalPadding: 10,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white,
+        elevation: 8,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: Color(0xFF007AFF)),
+    ),
+    home: const MainShell(),""",
+    1,
+)
+main.write_text(main_text)
+
+# Chat bubbles use the familiar iOS outgoing blue and restrained incoming surface.
+chats = Path("lib/screens/chats.dart")
+chat_text = chats.read_text()
+chat_text = chat_text.replace(
+    "color:role=='user'?const Color(0xFFDCE9F5):Colors.white,borderRadius:BorderRadius.circular(12)",
+    "color:role=='user'?const Color(0xFF007AFF):Colors.white,borderRadius:BorderRadius.only(topLeft:const Radius.circular(18),topRight:const Radius.circular(18),bottomLeft:Radius.circular(role=='user'?18:5),bottomRight:Radius.circular(role=='user'?5:18))",
+    1,
+)
+chat_text = chat_text.replace(
+    "Text(name,style:const TextStyle(fontSize:11,color:Colors.black54))",
+    "Text(name,style:TextStyle(fontSize:11,color:role=='user'?Colors.white.withOpacity(.78):const Color(0xFF8E8E93)))",
+    1,
+)
+chat_text = chat_text.replace(
+    "Text(content)])))",
+    "Text(content,style:TextStyle(color:role=='user'?Colors.white:const Color(0xFF1C1C1E),height:1.4))])))",
+    1,
+)
+chats.write_text(chat_text)
+
+# Keep the source patch idempotent when CI replays it.
+members.write_text(s)
+
 # Small grouped section heading for the API wizard.
 if "class _ApiSectionLabel" not in s:
     s += """
