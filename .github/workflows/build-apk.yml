@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: remove remaining member page analyzer warnings
+# Rebuild trigger: correct escaped newlines in member page patch
 on:
   workflow_dispatch:
   push:
