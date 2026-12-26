@@ -97,3 +97,5 @@ s=s.replace(' Future<void> _addMember(BuildContext context) async {',' Future<vo
 s=s.replace('  ApiProfile api = c.apis.first;','  ApiProfile api = initialApi ?? c.apis.first;',1)
 p.write_text(s)
 print('Member page three sections applied.')
+
+# Trigger CI after wiring this patch into the build workflow.
