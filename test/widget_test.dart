@@ -23,6 +23,21 @@ void main() {
     expect(find.text('模型管理'), findsOneWidget);
   });
 
+  testWidgets('task center can save a task draft', (tester) async {
+    await tester.pumpWidget(const ModelOfficeApp());
+    await tester.tap(find.text('任务').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add).first);
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), '市场研究任务');
+    await tester.enterText(fields.at(1), '分析目标市场、竞争格局与风险。');
+    await tester.tap(find.text('保存草稿'));
+    await tester.pumpAndSettle();
+    expect(find.text('市场研究任务'), findsOneWidget);
+    expect(find.text('草稿'), findsOneWidget);
+  });
+
   testWidgets('API profile editor uses ordinary text keyboard fields', (tester) async {
     await tester.pumpWidget(const ModelOfficeApp());
     await tester.tap(find.byIcon(Icons.settings_rounded));
