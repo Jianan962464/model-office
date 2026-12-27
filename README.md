@@ -1,138 +1,17 @@
-# Model Office
+# Model Office V2
 
-Model Office 是一个 Android 优先的多模型协作工作台。用户可以将不同供应商的模型组织为成员，通过长期单聊、群聊讨论和结构化任务完成协作。
+Model Office V2 is a clean Flutter rebuild. The V2 application source is maintained directly in this repository; it does not unpack the legacy Flutter source archive or apply legacy Python screen patches.
 
-> **项目状态：持续开发中。** 本仓库通过 GitHub Actions 准备 Flutter 工程并构建 Android Release APK。自动化构建通过不代表所有产品功能完成，也不代表已完成真机验收。请以本文的功能状态和最新 Actions 记录为准。
+## Product foundation
 
-## 产品目标
-- 供应商连接凭证与模型成员分离，避免为同一供应商的每个模型重复录入 API Key。
-- 一个供应商 API 配置可关联多个模型成员；成员默认继承配置凭证，同时可选成员级独立 API Key / Base URL。
-- 在线拉取、搜索和选择模型，并在保存成员前测试指定模型的实际调用。
-- 每个成员拥有唯一且持续累积的单聊；支持多成员群聊、主持人协作和独立任务。
-- 归档聊天、线程、任务结果和报告，保留原始历史记录。
+- Visual direction: Calm Workspace — soft surfaces, restrained translucency, clear typography and generous spacing.
+- Primary navigation: 工作台 / 会话 / 任务 / 档案.
+- Member management lives under 设置, not in primary navigation.
+- Member management sections: 全部成员 / API 配置 / 模型管理.
+- All text inputs must use the ordinary system keyboard and preserve normal IME, clipboard, selection and paste behavior.
 
-## 核心架构
-### 供应商 API 配置
-API 配置代表一条可复用的供应商连接，包含配置名称、供应商类型、Base URL、API Key、连接测试状态和模型目录同步状态。一个配置可以关联多个模型成员。删除被引用的配置前，必须先迁移或解除关联。
+## Build
 
-### 模型成员
-模型成员代表工作台中的一个模型身份，包含显示名称、关联 API 配置、模型 ID、模型参数和启用状态。
+GitHub Actions creates the Android platform around the committed Flutter source, runs static analysis and widget tests, then builds the release APK.
 
-**凭证继承规则（目标架构）：**
-1. 默认继承关联 API 配置的 Base URL 和 API Key。
-2. 可为单个成员开启独立凭证，单独设置 API Key，必要时覆盖 Base URL。
-3. 成员级覆盖只影响该成员，不修改共享配置或其他成员。
-4. 测试必须针对最终生效的凭证、Base URL 和模型 ID 执行。
-5. 界面必须明确标记成员当前使用共享凭证还是独立凭证。
-
-### 聊天与任务
-聊天用于自由讨论；任务用于有明确目标、参与者、状态和交付物的协作工作。普通聊天消息不会自动成为任务。自然语言识别出的任务意图必须先展示预览，用户确认后才能创建任务。
-
-## 功能规划
-### 工作台
-- 汇总最近会话、待处理任务和快捷入口；不重复展示完整聊天和任务列表。
-
-### 聊天
-- 群聊与成员单聊统一显示在聊天列表。
-- 每个成员只有一个持续累积的单聊，不提供同一成员的多个独立单聊或单聊分支。
-- 群聊支持多个模型成员、指定成员发言、全体成员发言和主持人模式。
-- 群聊支持引用回复和独立线程。
-- API 失效的成员仍可查看历史，但不可继续调用。
-
-### 成员
-- API 配置与模型成员分开管理。
-- 支持供应商预设和自定义 OpenAI 兼容接口。
-- 支持连接测试、在线拉取模型、搜索和刷新模型列表。
-- 添加成员时选择已有 API 配置及模型，不必重复填写共享 Key。
-- 可选成员级独立 API Key / Base URL。
-- 规划支持重命名、复制、启用、停用、软删除和恢复。
-- 删除成员保留历史身份、单聊及消息记录；API 配置被引用时不可直接删除。
-
-### 任务
-- 状态包括 waiting、executing、completed、failed、cancelled。
-- 各模型独立展示输出、错误和重试状态。
-- 主持人汇总区分共识、分歧、证据、缺失信息和未解决事项。
-- 取消任务应停止后续调用并保留已完成输出。
-- 不使用没有真实步骤依据的虚假百分比进度。
-
-### 档案
-- 保存群聊、单聊、任务和报告。
-- 支持搜索、继续历史会话和从允许的历史会话创建分支。
-- 原始历史不可被压缩摘要覆盖。
-- 上下文超出模型窗口时明确提示，由用户选择压缩或上下文范围，不得静默截断。
-
-## API 接入流程
-### 添加供应商配置
-1. 选择供应商预设或自定义兼容接口。
-2. 填写配置名称、Base URL 和 API Key。
-3. 独立执行「测试连接」，验证网络、鉴权和模型列表接口。
-4. 测试成功后保存配置。
-5. 在配置详情中在线拉取、刷新和搜索模型列表。
-
-### 添加模型成员
-1. 选择已有 API 配置。
-2. 在线拉取模型列表并搜索选择模型，或填写自定义模型 ID。
-3. 设置成员显示名称和模型参数。
-4. 默认继承供应商配置凭证；需要时开启成员级独立凭证。
-5. 对最终选定的模型和凭证执行实际调用测试。
-6. 测试通过后保存成员。
-
-连接测试与模型实际调用测试是两个不同步骤：前者验证连接和模型目录接口，后者验证指定模型是否真的可调用。
-
-## UI 与交互原则
-视觉方向参考 Apple Liquid Glass 的层级和材质语言，并针对 Android 设备适配，不照搬 iOS 专属控件。
-- 内容优先：聊天、表单、模型信息和任务结果保持高对比度与易读性。
-- 玻璃材质克制使用：主要用于导航栏、工具栏、底部导航、浮层和关键交互控件，不把所有内容卡片都做成模糊玻璃。
-- 统一圆角、间距、字体层级、图标和卡片边界。
-- 页面转场、弹窗、列表增删、按钮按压和状态变化使用连贯、短促的动效，避免无意义的持续动画。
-- 浅色和深色主题均需保持对比度与一致的组件行为。
-- 交互目标尺寸合理，状态不只依靠颜色表达，并支持系统字体缩放。
-
-## 技术方向
-- Flutter / Dart，Android 优先。
-- 本地数据库保存会话、成员、任务和关系数据。
-- API Key 使用平台安全存储，不写入普通日志或聊天记录。
-- 通过 OpenAI 兼容接口接入支持该协议的供应商。
-- GitHub Actions 自动执行依赖解析、静态分析、测试和 Release APK 构建。
-
-## 当前实现与开发状态
-本文区分「代码已有」「自动化构建验证」和「真机验证」，避免把计划功能误写为已交付功能。
-
-| 模块 | 当前状态 |
-|---|---|
-| Android 自动构建 | 已配置 GitHub Actions；以最新 Actions 运行结果为准 |
-| API 配置独立连接测试 | 已加入构建补丁；Release APK 网络请求仍需真机验证 |
-| 在线拉取模型列表 | 已有接口调用和成员添加入口；供应商兼容性需逐家验证 |
-| 多成员继承共享 API 凭证 | 目标架构已确定，完整实现与数据库迁移待开发 |
-| 成员级独立 API Key / Base URL | 目标架构已确定，待开发 |
-| 成员搜索、启停、软删除与恢复 | 已开始改造，仍需构建和数据库行为测试 |
-| Liquid Glass 风格全面改版 | 设计方向已确定，待分模块实施 |
-| 群聊线程、主持人汇总、任务取消/重试 | 按验收清单继续完善 |
-| 历史归档、上下文压缩与分支 | 按验收清单继续完善 |
-| 真机端到端 API 调用 | 尚未完成完整验收 |
-
-## 构建流程
-当前 GitHub Actions 工作流执行：
-1. 从仓库源码 ZIP 准备 Flutter 工程。
-2. 应用仓库内的构建补丁。
-3. 缺少时生成 Android 平台文件和品牌资源。
-4. 安装依赖并生成启动图标。
-5. 执行 Flutter 静态分析和自动化测试。
-6. 构建 Release APK 并上传构建产物。
-
-只有静态分析、自动化测试、Release APK 编译和 APK 上传均成功，才能称为自动化构建成功。自动化构建成功仍不代表已完成真机安装、网络访问、API 鉴权或模型调用验收。
-
-## 安全与数据原则
-- 不在日志、截图、问题报告或聊天内容中暴露 API Key。
-- 不将 API Key 明文写入普通数据库字段。
-- 清晰标记成员使用共享凭证还是独立凭证。
-- 删除成员优先采用软删除，保留历史关系。
-- 删除共享 API 配置前检查关联成员。
-- 外部模型请求失败必须明确显示错误，不伪装为成功。
-- 不自动执行用户未确认的外部操作。
-
-## 问题反馈
-提交问题时请提供设备型号、Android 版本、App 版本或 Git commit、可复现步骤和脱敏后的错误信息。请勿提交 API Key、访问令牌、账号密码或其他凭证。
-
-## License
-许可证尚未确定；在仓库正式声明前，请勿假设本项目采用特定开源许可证。
+The legacy source archive and legacy patch scripts are retained in repository history for reference only. They are not part of the V2 build path.
