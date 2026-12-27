@@ -26,6 +26,26 @@ class TaskMemberRunResult {
   final String? output;
   final String? error;
 
+  Map<String, Object?> toJson() => {
+    'assignment': assignment.toJson(),
+    'status': status.name,
+    'output': output,
+    'error': error,
+  };
+
+  factory TaskMemberRunResult.fromJson(Map<String, dynamic> json) =>
+      TaskMemberRunResult(
+        assignment: TaskRoleAssignment.fromJson(
+          Map<String, dynamic>.from(json['assignment'] as Map),
+        ),
+        status: TaskMemberRunStatus.values.firstWhere(
+          (value) => value.name == json['status'],
+          orElse: () => TaskMemberRunStatus.failed,
+        ),
+        output: json['output'] as String?,
+        error: json['error'] as String?,
+      );
+
   TaskMemberRunResult copyWith({
     TaskMemberRunStatus? status,
     String? output,
@@ -53,6 +73,27 @@ class TaskExecutionSnapshot {
       members.where((item) => item.status == TaskMemberRunStatus.completed).length;
   int get failedCount =>
       members.where((item) => item.status == TaskMemberRunStatus.failed).length;
+
+  Map<String, Object?> toJson() => {
+    'taskId': taskId,
+    'status': status.name,
+    'members': members.map((item) => item.toJson()).toList(),
+  };
+
+  factory TaskExecutionSnapshot.fromJson(Map<String, dynamic> json) =>
+      TaskExecutionSnapshot(
+        taskId: json['taskId'] as String,
+        status: TaskRunStatus.values.firstWhere(
+          (value) => value.name == json['status'],
+          orElse: () => TaskRunStatus.failed,
+        ),
+        members: (json['members'] as List<dynamic>? ?? const [])
+            .whereType<Map>()
+            .map((item) => TaskMemberRunResult.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList(growable: false),
+      );
 }
 
 typedef TaskMemberInvoker = Future<String> Function({
