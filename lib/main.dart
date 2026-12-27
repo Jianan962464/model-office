@@ -145,46 +145,137 @@ class HomeView extends StatelessWidget {
   final VoidCallback onOpenConversations;
   final VoidCallback onOpenTasks;
   final VoidCallback onOpenArchive;
+
   @override
   Widget build(BuildContext context) => PageScaffold(
     title: '工作台',
-    subtitle: '让多个模型，在同一个空间协作。',
+    subtitle: '一个清晰、安静的多模型协作空间。',
     children: [
-      Surface(
-        padding: const EdgeInsets.all(22),
+      _WorkspaceHero(onOpenConversations: onOpenConversations, onOpenTasks: onOpenTasks),
+      const SectionHeading('空间概览'),
+      Row(children: const [
+        Expanded(child: _MetricCard(value: '—', label: '模型成员', icon: CupertinoIcons.person_2)),
+        SizedBox(width: 10),
+        Expanded(child: _MetricCard(value: '—', label: '进行中任务', icon: CupertinoIcons.list_bullet)),
+        SizedBox(width: 10),
+        Expanded(child: _MetricCard(value: '—', label: '近期会话', icon: CupertinoIcons.bubble_left)),
+      ]),
+      const SectionHeading('工作空间'),
+      Surface(padding: EdgeInsets.zero, child: Column(children: [
+        _QuickRow(icon: CupertinoIcons.chat_bubble_2, title: '会话', detail: '与单个成员交流，或发起群聊讨论', onTap: onOpenConversations),
+        const Divider(height: 1, indent: 68, color: line),
+        _QuickRow(icon: CupertinoIcons.checkmark_seal, title: '任务中心', detail: '拆分目标、分配角色并追踪执行', onTap: onOpenTasks),
+        const Divider(height: 1, indent: 68, color: line),
+        _QuickRow(icon: CupertinoIcons.archivebox, title: '档案', detail: '集中查看沉淀的内容与交付物', onTap: onOpenArchive),
+      ])),
+      const SectionHeading('最近动态', trailing: Text('RECENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: muted, fontWeight: FontWeight.w600))),
+      const Surface(
+        padding: EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+        child: Row(children: [
+          _QuietIcon(icon: CupertinoIcons.waveform_path, tint: Color(0xFF7C91B4)),
+          SizedBox(width: 13),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('动态将在这里汇集', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
+            SizedBox(height: 4),
+            Text('会话与任务产生的关键进展，会按时间整理。', style: TextStyle(fontSize: 11, height: 1.5, color: muted)),
+          ])),
+        ]),
+      ),
+    ],
+  );
+}
+
+class _WorkspaceHero extends StatelessWidget {
+  const _WorkspaceHero({required this.onOpenConversations, required this.onOpenTasks});
+  final VoidCallback onOpenConversations;
+  final VoidCallback onOpenTasks;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(26),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF243653), Color(0xFF17263F), Color(0xFF30486B)],
+      ),
+      boxShadow: const [BoxShadow(color: Color(0x1C203754), blurRadius: 24, offset: Offset(0, 11))],
+    ),
+    child: Stack(children: [
+      Positioned(right: -35, top: -58, child: Container(
+        width: 190, height: 190,
+        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white.withOpacity(.08), width: 30)),
+      )),
+      Positioned(right: 30, bottom: -78, child: Container(
+        width: 150, height: 150,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(.035)),
+      )),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 21),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Container(width: 38, height: 38, decoration: BoxDecoration(color: blue.withOpacity(.1), borderRadius: BorderRadius.circular(13)), child: const Icon(CupertinoIcons.sparkles, color: blue)), const SizedBox(width: 11), const Text('MODEL OFFICE', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: muted, fontWeight: FontWeight.w700))]),
-          const SizedBox(height: 20),
-          const Text('把复杂问题，\\n交给一组模型。', style: TextStyle(fontSize: 27, height: 1.28, fontWeight: FontWeight.w700, letterSpacing: -.7, color: ink)),
-          const SizedBox(height: 10),
-          const Text('从一次对话开始，逐步形成可追踪的协作流程。', style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
-          const SizedBox(height: 20),
           Row(children: [
-            Expanded(child: FilledButton.icon(onPressed: onOpenConversations, icon: const Icon(CupertinoIcons.chat_bubble_text, size: 17), label: const Text('开始会话'), style: FilledButton.styleFrom(backgroundColor: ink, minimumSize: const Size(0, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))))),
+            Container(
+              width: 34, height: 34,
+              decoration: BoxDecoration(color: Colors.white.withOpacity(.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white.withOpacity(.12))),
+              child: const Icon(CupertinoIcons.sparkles, color: Color(0xFFE1EAF8), size: 17),
+            ),
             const SizedBox(width: 10),
-            OutlinedButton(onPressed: onOpenTasks, style: OutlinedButton.styleFrom(minimumSize: const Size(52, 46), side: const BorderSide(color: line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), child: const Icon(CupertinoIcons.arrow_up_right, size: 18, color: ink)),
+            const Text('MODEL OFFICE', style: TextStyle(fontSize: 10, letterSpacing: 2.0, color: Color(0xFFB8C7DC), fontWeight: FontWeight.w700)),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: Colors.white.withOpacity(.09), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withOpacity(.1))),
+              child: const Text('CALM WORKSPACE', style: TextStyle(fontSize: 8, letterSpacing: 1.1, color: Color(0xFFD3DEED), fontWeight: FontWeight.w600)),
+            ),
+          ]),
+          const SizedBox(height: 25),
+          const Text('让不同的模型，\\n一起把事情做好。', style: TextStyle(fontSize: 26, height: 1.32, fontWeight: FontWeight.w700, letterSpacing: -.5, color: Colors.white)),
+          const SizedBox(height: 9),
+          const Text('从交流、协作到交付，让每一步都有迹可循。', style: TextStyle(fontSize: 12, height: 1.6, color: Color(0xFFB8C7DC))),
+          const SizedBox(height: 22),
+          Row(children: [
+            Expanded(child: FilledButton.icon(
+              onPressed: onOpenConversations,
+              icon: const Icon(CupertinoIcons.arrow_up_right, size: 15),
+              label: const Text('进入会话'),
+              style: FilledButton.styleFrom(
+                foregroundColor: const Color(0xFF1B2A43),
+                backgroundColor: const Color(0xFFF3F6FB),
+                minimumSize: const Size(0, 44),
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            )),
+            const SizedBox(width: 10),
+            Expanded(child: OutlinedButton.icon(
+              onPressed: onOpenTasks,
+              icon: const Icon(CupertinoIcons.square_list, size: 15),
+              label: const Text('创建任务'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(color: Colors.white.withOpacity(.28)),
+                minimumSize: const Size(0, 44),
+                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            )),
           ]),
         ]),
       ),
-      const SectionHeading('空间概览'),
-      Row(children: const [
-        Expanded(child: _MetricCard(value: '0', label: '模型成员', icon: CupertinoIcons.person_2)),
-        SizedBox(width: 10),
-        Expanded(child: _MetricCard(value: '0', label: '进行中任务', icon: CupertinoIcons.list_bullet)),
-        SizedBox(width: 10),
-        Expanded(child: _MetricCard(value: '0', label: '近期会话', icon: CupertinoIcons.bubble_left)),
-      ]),
-      const SectionHeading('快速入口'),
-      Surface(padding: EdgeInsets.zero, child: Column(children: [
-        _QuickRow(icon: CupertinoIcons.chat_bubble_2, title: '会话空间', detail: '继续与模型成员交流', onTap: onOpenConversations),
-        Divider(height: 1, indent: 58, color: line),
-        _QuickRow(icon: CupertinoIcons.checkmark_seal, title: '任务中心', detail: '组织多模型分工执行', onTap: onOpenTasks),
-        Divider(height: 1, indent: 58, color: line),
-        _QuickRow(icon: CupertinoIcons.archivebox, title: '资料档案', detail: '查看沉淀的输出与文件', onTap: onOpenArchive),
-      ])),
-      const SectionHeading('最近动态', trailing: Text('暂无记录', style: TextStyle(fontSize: 12, color: muted))),
-      const Surface(child: Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: Text('新的协作动态会显示在这里', style: TextStyle(fontSize: 13, color: muted))))),
-    ],
+    ]),
+  );
+}
+
+class _QuietIcon extends StatelessWidget {
+  const _QuietIcon({required this.icon, required this.tint});
+  final IconData icon;
+  final Color tint;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40, height: 40,
+    decoration: BoxDecoration(color: const Color(0xFFF0F3F8), borderRadius: BorderRadius.circular(14)),
+    child: Icon(icon, size: 18, color: tint),
   );
 }
 
@@ -192,12 +283,26 @@ class _MetricCard extends StatelessWidget {
   const _MetricCard({required this.value, required this.label, required this.icon});
   final String value, label;
   final IconData icon;
+
   @override
-  Widget build(BuildContext context) => Surface(padding: const EdgeInsets.fromLTRB(12, 14, 10, 13), radius: 18, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Icon(icon, size: 17, color: muted), const SizedBox(height: 11),
-    Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: ink)),
-    const SizedBox(height: 2), Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: muted)),
-  ]));
+  Widget build(BuildContext context) => Container(
+    height: 76,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: line),
+      boxShadow: const [BoxShadow(color: Color(0x060D2848), blurRadius: 14, offset: Offset(0, 4))],
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      Icon(icon, size: 15, color: muted),
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Text(value, style: const TextStyle(fontSize: 18, height: 1, fontWeight: FontWeight.w700, color: ink)),
+        const SizedBox(width: 5),
+        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9, color: muted))),
+      ]),
+    ]),
+  );
 }
 
 class _QuickRow extends StatelessWidget {
