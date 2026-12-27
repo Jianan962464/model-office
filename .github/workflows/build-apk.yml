@@ -5,7 +5,7 @@ on:
     branches: [v2/clean-rebuild, v2/ui-rebuild]
 concurrency:
   group: model-office-v2-clean-rebuild
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

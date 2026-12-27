@@ -27,7 +27,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     backgroundColor: _canvas,
     body: SafeArea(bottom: false, child: CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 24, 18, 22),
+        padding: const EdgeInsets.fromLTRB(22, 24, 20, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('会话', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7, color: _ink)),
@@ -128,10 +128,40 @@ class _FilterTab extends StatelessWidget {
   const _FilterTab({required this.label, required this.selected, required this.onTap});
   final String label; final bool selected; final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Expanded(child: GestureDetector(
-    onTap: onTap,
-    child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 11), decoration: BoxDecoration(color: selected ? const Color(0xFFEAF0FF) : Colors.transparent, borderRadius: BorderRadius.circular(12)), child: Center(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? _blue : _muted))),
-  )));
+  Widget build(BuildContext context) => Expanded(
+    child: Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFFEAF0FF) : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: selected ? _blue : _muted,
+                ),
+                child: Text(label),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _ActionIcon extends StatelessWidget {
