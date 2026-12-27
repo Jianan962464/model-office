@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -144,8 +145,12 @@ class OpenAICompatibleClient {
       throw const ApiRequestFailure(code: 'timeout', message: '连接超时，请检查网络或稍后重试。', retryable: true);
     } on ApiRequestFailure {
       rethrow;
-    } catch (_) {
+    } on http.ClientException {
       throw const ApiRequestFailure(code: 'network_error', message: '网络连接失败，请检查 Base URL 与网络状态。', retryable: true);
+    } on SocketException {
+      throw const ApiRequestFailure(code: 'network_error', message: '网络连接失败，请检查 Base URL 与网络状态。', retryable: true);
+    } on HandshakeException {
+      throw const ApiRequestFailure(code: 'tls_error', message: '安全连接建立失败，请检查服务端证书与网络环境。', retryable: true);
     }
   }
 
