@@ -97,6 +97,8 @@ jobs:
           test -s patches/task_engine_v4/task_repository_contract_test.dart
           cp patches/task_engine_v4/app_database.dart lib/data/app_database.dart
           cp patches/task_engine_v4/task_repository.dart lib/data/task_repository.dart
+          cp patches/task_engine_v4/app_controller.dart lib/state/app_controller.dart
+          cp patches/task_engine_v4/tasks.dart lib/screens/tasks.dart
           cp patches/task_engine_v4/task_repository_contract_test.dart test/task_repository_contract_test.dart
           grep -q 'version: 4' lib/data/app_database.dart
           grep -q 'Future<void> confirmTask' lib/data/task_repository.dart
@@ -109,6 +111,9 @@ jobs:
           set -euo pipefail
           test -s patches/task_engine_v4/task_repository_database_test.dart
           cp patches/task_engine_v4/task_repository_database_test.dart test/task_repository_database_test.dart
+          grep -q 'createAndExecuteTask' lib/state/app_controller.dart
+          grep -q 'markRunStarted' lib/data/task_repository.dart
+          grep -q 'finishTask' lib/data/task_repository.dart
           grep -q 'upgrades v1 to v4' test/task_repository_database_test.dart
           grep -q 'creates v4 task records' test/task_repository_database_test.dart
       - name: Package prepared Flutter source for implementation work
