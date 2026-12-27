@@ -1,3 +1,4 @@
+import 'features/conversations/conversations_page.dart';
 import 'features/members/member_management_page.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
@@ -36,7 +37,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int selected = 0;
-  final pages = const [HomeView(), ConversationsView(), TasksView(), ArchiveView()];
+  final pages = const [HomeView(), ConversationsPage(), TasksView(), ArchiveView()];
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
