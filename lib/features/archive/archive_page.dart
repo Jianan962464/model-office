@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 const _ink = Color(0xFF17243A);
 const _muted = Color(0xFF8491A3);
 const _line = Color(0xFFE9EDF3);
-const _canvas = Color(0xFFF4F6FA);
 
 class ArchiveView extends StatelessWidget {
   const ArchiveView({super.key});
@@ -24,29 +23,29 @@ class ArchiveView extends StatelessWidget {
           Container(width: 50, height: 50, decoration: BoxDecoration(color: Colors.white.withOpacity(.85), borderRadius: BorderRadius.circular(17)), child: const Icon(CupertinoIcons.archivebox_fill, color: Color(0xFF617DAB), size: 23)),
           const SizedBox(width: 15),
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('你的知识与成果空间', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
+            Text('你的知识与成果空间', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
             SizedBox(height: 5),
-            Text('将重要输出收纳在一起，方便回顾与继续使用。', style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
+            Text('将重要输出收纳在一起，方便回顾与继续使用。', style: TextStyle(fontSize: 11, height: 1.55, color: _muted)),
           ])),
         ]),
       ),
       const _ArchiveSectionHeading('内容分类'),
       _ArchiveSurface(padding: EdgeInsets.zero, child: Column(children: [
         _ArchiveRow(icon: CupertinoIcons.doc_text, title: '文档与报告', count: '0 项'),
-        const Divider(height: 1, indent: 64, color: line),
+        const Divider(height: 1, indent: 64, color: _line),
         _ArchiveRow(icon: CupertinoIcons.folder, title: '文件资料', count: '0 项'),
-        const Divider(height: 1, indent: 64, color: line),
+        const Divider(height: 1, indent: 64, color: _line),
         _ArchiveRow(icon: CupertinoIcons.clock, title: '历史记录', count: '0 项'),
       ])),
-      const _ArchiveSectionHeading('最近归档', trailing: Text('RECENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: muted, fontWeight: FontWeight.w600))),
+      const _ArchiveSectionHeading('最近归档', trailing: Text('RECENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: _muted, fontWeight: FontWeight.w600))),
       const _ArchiveSurface(
         padding: EdgeInsets.symmetric(horizontal: 22, vertical: 27),
         child: Column(children: [
           _ArchiveQuietIcon(icon: CupertinoIcons.tray, tint: Color(0xFF7C91B4)),
           SizedBox(height: 13),
-          Text('这里暂时还很安静', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+          Text('这里暂时还很安静', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _ink)),
           SizedBox(height: 6),
-          Text('任务交付物与重要会话内容归档后，会在这里按时间呈现。', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, height: 1.6, color: muted)),
+          Text('任务交付物与重要会话内容归档后，会在这里按时间呈现。', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, height: 1.6, color: _muted)),
         ]),
       ),
     ],
@@ -60,9 +59,9 @@ class _ArchiveRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    leading: Icon(icon, color: muted),
-    title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
-    trailing: Text(count, style: const TextStyle(fontSize: 12, color: muted)),
+    leading: Icon(icon, color: _muted),
+    title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _ink)),
+    trailing: Text(count, style: const TextStyle(fontSize: 12, color: _muted)),
   );
 }
 
