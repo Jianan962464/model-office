@@ -102,7 +102,7 @@ class PageScaffold extends StatelessWidget {
   Widget build(BuildContext context) => CustomScrollView(
     slivers: [
       SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w700, letterSpacing: -.7, color: ink)),
@@ -111,7 +111,7 @@ class PageScaffold extends StatelessWidget {
           if (action != null) action!,
         ]),
       )),
-      SliverPadding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 30), sliver: SliverList(delegate: SliverChildListDelegate(children))),
+      SliverPadding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 36), sliver: SliverList(delegate: SliverChildListDelegate(children))),
     ],
   );
 }
@@ -328,15 +328,42 @@ class ArchiveView extends StatelessWidget {
     title: '档案',
     subtitle: '沉淀重要结论、交付物与历史记录。',
     children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(20, 21, 20, 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFE9EFF8), Color(0xFFF8FAFD)]),
+          border: Border.all(color: const Color(0xFFE2E9F2)),
+        ),
+        child: Row(children: [
+          Container(width: 50, height: 50, decoration: BoxDecoration(color: Colors.white.withOpacity(.85), borderRadius: BorderRadius.circular(17)), child: const Icon(CupertinoIcons.archivebox_fill, color: Color(0xFF617DAB), size: 23)),
+          const SizedBox(width: 15),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('你的知识与成果空间', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
+            SizedBox(height: 5),
+            Text('将重要输出收纳在一起，方便回顾与继续使用。', style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
+          ])),
+        ]),
+      ),
+      const SectionHeading('内容分类'),
       Surface(padding: EdgeInsets.zero, child: Column(children: [
         _ArchiveRow(icon: CupertinoIcons.doc_text, title: '文档与报告', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无归档文档。')))),
-        Divider(height: 1, indent: 58, color: line),
+        const Divider(height: 1, indent: 64, color: line),
         _ArchiveRow(icon: CupertinoIcons.folder, title: '文件资料', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无归档文件。')))),
-        Divider(height: 1, indent: 58, color: line),
+        const Divider(height: 1, indent: 64, color: line),
         _ArchiveRow(icon: CupertinoIcons.clock, title: '历史记录', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无历史记录。')))),
       ])),
-      SizedBox(height: 24),
-      _EmptyState(icon: CupertinoIcons.archivebox, title: '档案空间已就绪', detail: '任务交付物与重要会话内容将在这里归档。'),
+      const SectionHeading('最近归档', trailing: Text('RECENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: muted, fontWeight: FontWeight.w600))),
+      const Surface(
+        padding: EdgeInsets.symmetric(horizontal: 22, vertical: 27),
+        child: Column(children: [
+          _QuietIcon(icon: CupertinoIcons.tray, tint: Color(0xFF7C91B4)),
+          SizedBox(height: 13),
+          Text('这里暂时还很安静', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+          SizedBox(height: 6),
+          Text('任务交付物与重要会话内容归档后，会在这里按时间呈现。', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, height: 1.6, color: muted)),
+        ]),
+      ),
     ],
   );
 }
@@ -368,7 +395,7 @@ class SettingsView extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: canvas,
     appBar: AppBar(title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w700))),
-    body: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 30), children: [
+    body: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 36), children: [
       Surface(padding: EdgeInsets.zero, child: Column(children: [
         _SettingsTile(icon: CupertinoIcons.person_2, title: '成员管理', subtitle: '管理成员、API 配置与模型', onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const MemberManagementPage()))),
         const Divider(height: 1, indent: 62, color: line),
