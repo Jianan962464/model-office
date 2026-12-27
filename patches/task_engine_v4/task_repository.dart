@@ -84,7 +84,7 @@ class TaskRepository {
         'status': '等待中',
         'created_at': createdAt,
         'source_session_id': sourceSessionId,
-        'schema_version': 2,
+        'schema_version': 4,
         'execution_mode': executionMode,
         'updated_at': createdAt,
         'confirmed_at': createdAt,
