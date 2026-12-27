@@ -6,7 +6,7 @@
 class TaskPromptComposer {
   static const templateVersion = 'task-prompt-v1';
 
-  static List<Map<String, dynamic>> compose({
+  static List<Map<String, String>> compose({
     required String taskPrompt,
     required Map<String, Object?> roleSnapshot,
   }) {
@@ -58,7 +58,7 @@ class TaskPromptComposer {
       '严格遵循角色指定的产出格式；信息不足时明确说明限制，不得用猜测填补。',
     ].join('\n');
 
-    return <Map<String, dynamic>>[
+    return <Map<String, String>>[
       {'role': 'system', 'content': systemPrompt},
       {
         'role': 'user',
