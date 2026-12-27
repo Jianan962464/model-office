@@ -227,3 +227,17 @@
 ## 9. 尚待 ADR 决策
 
 本契约不决定接口传输协议、鉴权方案、流式协议、数据库、事件总线或文件存储。应在后端部署形态和安全模型明确后分别形成 ADR。
+
+
+## 10. 本地优先实现映射
+
+根据第 22 号 ADR，本契约描述的是应用层命令/查询，不要求所有操作都通过 HTTP 远程 API 实现。V2 MVP 可由 Flutter 本地 Application Service + Repository 实现：
+- CreateTaskDraft / UpdateTaskDraft：本地草稿用例与数据库事务。
+- PreviewTaskExecution：本地只读预览，不触发网络模型调用。
+- ConfirmTask：本地事务冻结快照并写入持久化调度记录。
+- RetryParticipantRun / RequestTaskCancellation：本地应用服务发出命令，由调度器处理。
+- GetTask / GetParticipantRuns / GetParticipantOutput / GetTaskEvents / GetTaskArtifacts：本地 Repository 查询。
+
+供应商 API 只由 Provider Adapter 调用，不把供应商调用接口暴露给 UI。未来若增加同步服务，可复用领域契约并增加远程同步接口，但不能让远程服务器成为本地任务创建与历史读取的强制依赖。
+
+接口中的 idempotency_key 在本地通过唯一约束/命令记录实现；任务事件 sequence 由同一数据库事务内的任务级序列分配。多设备冲突处理仅在引入 Sync Layer 后另行定义。
