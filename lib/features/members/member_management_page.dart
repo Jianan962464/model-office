@@ -213,13 +213,13 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
         items: const ['OpenAI 兼容接口', 'OpenAI', 'DeepSeek', '硅基流动', '智谱 AI', '通义千问', '自定义'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
         onChanged: (v) => setState(() { _vendor = v ?? _vendor; _testPassed = false; _testMessage = null; }),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
       const _FieldLabel('配置名称'),
       TextField(controller: _name, keyboardType: TextInputType.text, onChanged: (_) => setState(() {}), decoration: _inputDecoration('例如：DeepSeek 主账号')),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
       const _FieldLabel('Base URL'),
       TextField(controller: _url, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() { _testPassed = false; _testMessage = null; }), decoration: _inputDecoration('https://api.example.com/v1')),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
       const _FieldLabel('API Key'),
       TextField(
         controller: _key, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false,
@@ -348,7 +348,7 @@ class _MemberEditorState extends State<_MemberEditor> {
     children: [
       const _FieldLabel('成员名称'),
       TextField(controller: _name, keyboardType: TextInputType.text, onChanged: (_) => setState(() {}), decoration: _inputDecoration('例如：研究员、代码助手')),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
       const _FieldLabel('API 配置'),
       DropdownButtonFormField<String>(
         value: _profileId, decoration: _inputDecoration('选择共享配置'),
@@ -372,7 +372,7 @@ class _MemberEditorState extends State<_MemberEditor> {
           side: BorderSide(color: _model.text == model.id ? _blue : _line),
         )).toList()),
       ],
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
       const _FieldLabel('模型 ID（也可手动填写）'),
       TextField(controller: _model, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() { _modelTestPassed = false; _status = null; }), decoration: _inputDecoration('例如：deepseek-chat')),
       const SizedBox(height: 8),
@@ -422,15 +422,15 @@ class _EditorSheet extends StatelessWidget {
     top: false,
     child: Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
-      padding: EdgeInsets.fromLTRB(22, 12, 22, MediaQuery.viewInsetsOf(context).bottom + 22),
+      padding: EdgeInsets.fromLTRB(24, 14, 24, MediaQuery.viewInsetsOf(context).bottom + 24),
       decoration: const BoxDecoration(color: _canvas, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(color: const Color(0xFFD7DDE7), borderRadius: BorderRadius.circular(4)))),
-        const SizedBox(height: 22),
-        Text(title, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: _ink)),
-        const SizedBox(height: 6),
-        Text(subtitle, style: const TextStyle(fontSize: 12, color: _muted, height: 1.5)),
-        const SizedBox(height: 24),
+        Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: const Color(0xFFD7DDE7), borderRadius: BorderRadius.circular(4)))),
+        const SizedBox(height: 25),
+        Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: _ink)),
+        const SizedBox(height: 8),
+        Text(subtitle, style: const TextStyle(fontSize: 13, color: _muted, height: 1.5)),
+        const SizedBox(height: 28),
         ...children,
         const SizedBox(height: 24),
         SizedBox(width: double.infinity, height: 50, child: FilledButton(onPressed: saveEnabled ? onSave : null, style: FilledButton.styleFrom(backgroundColor: _ink, disabledBackgroundColor: const Color(0xFFB9C2D0), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))), child: Text(saveLabel))),
@@ -521,13 +521,13 @@ class _FieldLabel extends StatelessWidget {
   const _FieldLabel(this.text);
   final String text;
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _ink)));
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _ink)));
 }
 InputDecoration _inputDecoration(String hint) => InputDecoration(
   hintText: hint, hintStyle: const TextStyle(fontSize: 12, color: Color(0xFFAAB3C0)),
   filled: true, fillColor: Colors.white,
-  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _line)),
+  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+  border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: _line)),
   enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _line)),
-  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _blue, width: 1.3)),
+  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: _blue, width: 1.3)),
 );
