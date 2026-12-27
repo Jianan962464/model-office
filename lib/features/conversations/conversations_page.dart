@@ -131,7 +131,7 @@ class _FilterTab extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(child: GestureDetector(
     onTap: onTap,
     child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 11), decoration: BoxDecoration(color: selected ? const Color(0xFFEAF0FF) : Colors.transparent, borderRadius: BorderRadius.circular(12)), child: Center(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? _blue : _muted))),
-  ));
+  )));
 }
 
 class _ActionIcon extends StatelessWidget {
