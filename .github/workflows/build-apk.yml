@@ -125,6 +125,21 @@ jobs:
           grep -q 'upgrades v1 to v4' test/task_repository_database_test.dart
           grep -q 'creates v4 task records' test/task_repository_database_test.dart
           grep -q 'injects every frozen role field' test/task_prompt_composer_test.dart
+      - name: Apply V2 four-tab shell and Settings-based member management
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s patches/apply_v2_ui_foundation.py
+          python3 patches/apply_v2_ui_foundation.py
+          test -s lib/screens/settings.dart
+          test "$(grep -c 'NavigationDestination(' lib/screens/shell.dart)" -eq 4
+          grep -q "label: '工作台'" lib/screens/shell.dart
+          grep -q "label: '会话'" lib/screens/shell.dart
+          grep -q "label: '任务'" lib/screens/shell.dart
+          grep -q "label: '档案'" lib/screens/shell.dart
+          ! grep -q 'MembersPage' lib/screens/shell.dart
+          grep -q '成员管理' lib/screens/settings.dart
+          grep -q 'keyboardVisible ? null' lib/screens/shell.dart
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
