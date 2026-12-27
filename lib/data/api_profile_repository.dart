@@ -59,8 +59,8 @@ class ApiProfileRepository {
     final prefs = await SharedPreferences.getInstance();
     final profiles = await loadProfiles();
     final updated = [...profiles.where((item) => item.id != profile.id), profile];
-    await prefs.setString(_storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
     await _credentials.saveApiKey(profile.id, apiKey);
+    await prefs.setString(_storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
   }
 
   Future<void> deleteProfile(String profileId) async {
