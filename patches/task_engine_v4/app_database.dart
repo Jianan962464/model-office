@@ -2,13 +2,15 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 class AppDatabase {
-  AppDatabase._();
+  AppDatabase._({this.databasePath});
+  AppDatabase.forTesting(String path) : this._(databasePath: path);
   static final AppDatabase instance = AppDatabase._();
+  final String? databasePath;
   Database? _db;
 
   Future<Database> get db async {
     if (_db != null) return _db!;
-    final path = p.join(await getDatabasesPath(), 'model_office_v1.db');
+    final path = databasePath ?? p.join(await getDatabasesPath(), 'model_office_v1.db');
     _db = await openDatabase(
       path,
       version: 4,
@@ -45,6 +47,11 @@ class AppDatabase {
       },
     );
     return _db!;
+  }
+
+  Future<void> close() async {
+    await _db?.close();
+    _db = null;
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async =>
