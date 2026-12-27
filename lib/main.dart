@@ -38,9 +38,12 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int selected = 0;
-  final pages = const [HomeView(), ConversationsPage(), TaskCenterPage(), ArchiveView()];
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      HomeView(onOpenConversations: () => setState(() => selected = 1), onOpenTasks: () => setState(() => selected = 2), onOpenArchive: () => setState(() => selected = 3)),
+      const ConversationsPage(), const TaskCenterPage(), const ArchiveView(),
+    ];
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       body: SafeArea(bottom: false, child: IndexedStack(index: selected, children: pages)),
@@ -138,7 +141,10 @@ class SectionHeading extends StatelessWidget {
 }
 
 class HomeView extends StatelessWidget {
-  const HomeView({super.key});
+  const HomeView({super.key, required this.onOpenConversations, required this.onOpenTasks, required this.onOpenArchive});
+  final VoidCallback onOpenConversations;
+  final VoidCallback onOpenTasks;
+  final VoidCallback onOpenArchive;
   @override
   Widget build(BuildContext context) => PageScaffold(
     title: '工作台',
@@ -154,9 +160,9 @@ class HomeView extends StatelessWidget {
           const Text('从一次对话开始，逐步形成可追踪的协作流程。', style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
           const SizedBox(height: 20),
           Row(children: [
-            Expanded(child: FilledButton.icon(onPressed: () {}, icon: const Icon(CupertinoIcons.chat_bubble_text, size: 17), label: const Text('开始会话'), style: FilledButton.styleFrom(backgroundColor: ink, minimumSize: const Size(0, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))))),
+            Expanded(child: FilledButton.icon(onPressed: onOpenConversations, icon: const Icon(CupertinoIcons.chat_bubble_text, size: 17), label: const Text('开始会话'), style: FilledButton.styleFrom(backgroundColor: ink, minimumSize: const Size(0, 46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))))),
             const SizedBox(width: 10),
-            OutlinedButton(onPressed: () {}, style: OutlinedButton.styleFrom(minimumSize: const Size(52, 46), side: const BorderSide(color: line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), child: const Icon(CupertinoIcons.arrow_up_right, size: 18, color: ink)),
+            OutlinedButton(onPressed: onOpenTasks, style: OutlinedButton.styleFrom(minimumSize: const Size(52, 46), side: const BorderSide(color: line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), child: const Icon(CupertinoIcons.arrow_up_right, size: 18, color: ink)),
           ]),
         ]),
       ),
@@ -170,11 +176,11 @@ class HomeView extends StatelessWidget {
       ]),
       const SectionHeading('快速入口'),
       Surface(padding: EdgeInsets.zero, child: Column(children: const [
-        _QuickRow(icon: CupertinoIcons.chat_bubble_2, title: '会话空间', detail: '继续与模型成员交流'),
+        _QuickRow(icon: CupertinoIcons.chat_bubble_2, title: '会话空间', detail: '继续与模型成员交流', onTap: onOpenConversations),
         Divider(height: 1, indent: 58, color: line),
-        _QuickRow(icon: CupertinoIcons.checkmark_seal, title: '任务中心', detail: '组织多模型分工执行'),
+        _QuickRow(icon: CupertinoIcons.checkmark_seal, title: '任务中心', detail: '组织多模型分工执行', onTap: onOpenTasks),
         Divider(height: 1, indent: 58, color: line),
-        _QuickRow(icon: CupertinoIcons.archivebox, title: '资料档案', detail: '查看沉淀的输出与文件'),
+        _QuickRow(icon: CupertinoIcons.archivebox, title: '资料档案', detail: '查看沉淀的输出与文件', onTap: onOpenArchive),
       ])),
       const SectionHeading('最近动态', trailing: Text('暂无记录', style: TextStyle(fontSize: 12, color: muted))),
       const Surface(child: Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: Text('新的协作动态会显示在这里', style: TextStyle(fontSize: 13, color: muted))))),
@@ -195,9 +201,10 @@ class _MetricCard extends StatelessWidget {
 }
 
 class _QuickRow extends StatelessWidget {
-  const _QuickRow({required this.icon, required this.title, required this.detail});
+  const _QuickRow({required this.icon, required this.title, required this.detail, required this.onTap});
   final IconData icon;
   final String title, detail;
+  final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -205,6 +212,7 @@ class _QuickRow extends StatelessWidget {
     title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
     subtitle: Text(detail, style: const TextStyle(fontSize: 11, color: muted)),
     trailing: const Icon(CupertinoIcons.chevron_right, size: 15, color: muted),
+    onTap: onTap,
   );
 }
 
