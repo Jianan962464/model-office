@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'secure_credential_store.dart';
+import '../core/storage/secure_credential_store.dart';
 
 class ApiProfileConfig {
   const ApiProfileConfig({
