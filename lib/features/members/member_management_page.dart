@@ -215,7 +215,7 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
       ),
       const SizedBox(height: 16),
       const _FieldLabel('配置名称'),
-      TextField(controller: _name, keyboardType: TextInputType.text, decoration: _inputDecoration('例如：DeepSeek 主账号')),
+      TextField(controller: _name, keyboardType: TextInputType.text, onChanged: (_) => setState(() {}), decoration: _inputDecoration('例如：DeepSeek 主账号')),
       const SizedBox(height: 16),
       const _FieldLabel('Base URL'),
       TextField(controller: _url, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() { _testPassed = false; _testMessage = null; }), decoration: _inputDecoration('https://api.example.com/v1')),
@@ -322,7 +322,7 @@ class _MemberEditorState extends State<_MemberEditor> {
     subtitle: '成员与 API 配置分离。先拉取可访问模型，再测试所选模型的实际调用。',
     children: [
       const _FieldLabel('成员名称'),
-      TextField(controller: _name, keyboardType: TextInputType.text, decoration: _inputDecoration('例如：研究员、代码助手')),
+      TextField(controller: _name, keyboardType: TextInputType.text, onChanged: (_) => setState(() {}), decoration: _inputDecoration('例如：研究员、代码助手')),
       const SizedBox(height: 16),
       const _FieldLabel('API 配置'),
       DropdownButtonFormField<String>(
