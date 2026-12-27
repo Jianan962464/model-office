@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model_office/main.dart';
 
@@ -27,7 +28,7 @@ void main() {
     await tester.pumpWidget(const ModelOfficeApp());
     await tester.tap(find.text('任务').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.add).first);
+    await tester.tap(find.byIcon(CupertinoIcons.plus).first);
     await tester.pumpAndSettle();
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), '市场研究任务');
