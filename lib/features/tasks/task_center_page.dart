@@ -75,7 +75,10 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
         ],
         invokeMember: invoker.call,
         cancellationToken: token,
-        onUpdate: (progress) {
+        onUpdate: (progress) async {
+          // Persist every state transition, not only the final result. The
+          // repository serializes concurrent member updates.
+          await _executionRepository.saveSnapshot(progress);
           if (!mounted) return;
           setState(() => _taskProgress[draft.id] = progress);
         },
