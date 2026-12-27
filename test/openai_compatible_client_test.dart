@@ -47,7 +47,7 @@ void main() {
       expect(body['model'], 'available-model');
       expect(body['max_tokens'], 8);
       expect(body['messages'], isA<List>());
-      return http.Response(jsonEncode({'id': 'completion-test', 'choices': []}), 200);
+      return http.Response(jsonEncode({'id': 'completion-test', 'choices': [{'message': {'content': 'OK'}}]}), 200);
     }));
 
     await expectLater(
@@ -55,6 +55,46 @@ void main() {
       completes,
     );
     client.close();
+  });
+
+  test('chatCompletion returns model text and rejects empty responses', () async {
+    final client = OpenAICompatibleClient(client: MockClient((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['model'], 'research-model');
+      expect(body['messages'], [{'role': 'user', 'content': '请分析这份材料'}]);
+      return http.Response(jsonEncode({
+        'choices': [
+          {'message': {'content': '  已完成分析。  '}}
+        ],
+      }), 200);
+    }));
+
+    final answer = await client.chatCompletion(
+      baseUrl: 'https://api.example.com/v1',
+      apiKey: 'key',
+      modelId: 'research-model',
+      messages: const [
+        {'role': 'user', 'content': '请分析这份材料'},
+      ],
+      maxTokens: 1200,
+      temperature: 0.2,
+    );
+    expect(answer, '已完成分析。');
+    client.close();
+
+    final emptyClient = OpenAICompatibleClient(client: MockClient((request) async {
+      return http.Response(jsonEncode({'choices': []}), 200);
+    }));
+    await expectLater(
+      emptyClient.chatCompletion(
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'key',
+        modelId: 'research-model',
+        messages: const [{'role': 'user', 'content': 'hello'}],
+      ),
+      throwsA(isA<ApiRequestFailure>().having((error) => error.code, 'code', 'empty_completion')),
+    );
+    emptyClient.close();
   });
 
   test('unauthorized responses return a sanitized credential error', () async {
