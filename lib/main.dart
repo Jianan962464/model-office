@@ -285,7 +285,7 @@ class _WorkspaceHero extends StatelessWidget {
             Expanded(child: OutlinedButton.icon(
               onPressed: onOpenTasks,
               icon: const Icon(CupertinoIcons.square_list, size: 15),
-              label: const Text('创建任务'),
+              label: const Text('查看任务'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.white,
                 side: BorderSide(color: Colors.white.withOpacity(.28)),
