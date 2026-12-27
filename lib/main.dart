@@ -175,7 +175,7 @@ class HomeView extends StatelessWidget {
         Expanded(child: _MetricCard(value: '0', label: '近期会话', icon: CupertinoIcons.bubble_left)),
       ]),
       const SectionHeading('快速入口'),
-      Surface(padding: EdgeInsets.zero, child: Column(children: const [
+      Surface(padding: EdgeInsets.zero, child: Column(children: [
         _QuickRow(icon: CupertinoIcons.chat_bubble_2, title: '会话空间', detail: '继续与模型成员交流', onTap: onOpenConversations),
         Divider(height: 1, indent: 58, color: line),
         _QuickRow(icon: CupertinoIcons.checkmark_seal, title: '任务中心', detail: '组织多模型分工执行', onTap: onOpenTasks),
@@ -222,7 +222,7 @@ class ArchiveView extends StatelessWidget {
   Widget build(BuildContext context) => PageScaffold(
     title: '档案',
     subtitle: '沉淀重要结论、交付物与历史记录。',
-    children: const [
+    children: [
       Surface(padding: EdgeInsets.zero, child: Column(children: [
         _ArchiveRow(icon: CupertinoIcons.doc_text, title: '文档与报告', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无归档文档。')))),
         Divider(height: 1, indent: 58, color: line),
