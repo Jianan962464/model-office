@@ -28,12 +28,10 @@ class _ConversationsPageState extends State<ConversationsPage> {
     body: SafeArea(bottom: false, child: CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('会话', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7, color: _ink)),
-            SizedBox(height: 7),
-            Text('单聊与群聊，统一收纳在这里。', style: TextStyle(fontSize: 13, color: _muted)),
-          ])),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('会话', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7, color: _ink)),
+          SizedBox(height: 7),
+          Text('单聊与群聊，统一收纳在这里。', style: TextStyle(fontSize: 13, color: _muted)),
         ]),
       )),
       SliverToBoxAdapter(child: Padding(
@@ -94,7 +92,6 @@ class _ConversationsPageState extends State<ConversationsPage> {
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 12, height: 1.65, color: _muted),
             ),
-            const SizedBox(height: 20),
           ]),
         ),
       )),
