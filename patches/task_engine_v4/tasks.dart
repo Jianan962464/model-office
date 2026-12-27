@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../models/entities.dart';
-import '../state/app_controller.dart';
-import 'shell.dart';
+import 'package:model_office/models/entities.dart';
+import 'package:model_office/state/app_controller.dart';
+import 'package:model_office/screens/shell.dart';
 
 class TasksPage extends StatelessWidget{
  const TasksPage({super.key});
