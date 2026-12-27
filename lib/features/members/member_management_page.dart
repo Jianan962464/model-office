@@ -457,7 +457,7 @@ class _CountCard extends StatelessWidget {
   const _CountCard({required this.label, required this.value, required this.icon});
   final String label, value; final IconData icon;
   @override
-  Widget build(BuildContext context) => Container(height: 82, padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(19), border: Border.all(color: _line)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => Container(height: 76, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(19), border: Border.all(color: _line)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [Icon(icon, size: 15, color: _muted), const Spacer(), Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: _ink))]),
     const Spacer(), Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
   ]));
