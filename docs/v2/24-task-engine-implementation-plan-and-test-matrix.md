@@ -192,3 +192,22 @@
 ## 6. 当前下一步
 
 下一项实际工程工作不是直接写新任务表，而是完成 Phase 0 源码审计。必须读取仓库 source ZIP 对应的真实工程，确认数据库、凭证存储、成员实体、API 适配器和 CI 流程，再输出迁移映射和代码改动范围。未完成审计前不创建重复数据层、不锁定 Drift 或 SQLCipher 依赖。
+
+
+## 7. Phase 0 源码审计结果（2026-12-27）
+
+审计报告见第 25 号文档。审计对象为 main 分支最近一次成功 CI 构建（Run #84，commit `412626ced3e74006bc79c32cc8a95ffa06b4e4cf`）准备后的 source artifact。
+
+已确认现有工程使用 sqflite schema v3、flutter_secure_storage、http、provider；已有 api_profiles、members、chats、messages、groups_data、group_members、tasks、task_results、reports 表。Phase 1 不得重建模型成员/API 配置/聊天消息实体，应复用现有表并增量迁移任务域。
+
+Phase 0 初步源码审计已完成，但生成 Android 工程的精确 targetSdk/minSdk/Gradle 版本、Keystore 真机行为、备份行为和旧任务数据迁移样本仍待验证。
+
+**Phase 1 实施顺序已收敛：**
+1. 扩展 AppDatabase 的事务和迁移能力；
+2. 增加 schema v4 任务运行记录与事件表；
+3. 保留 tasks/task_results 旧记录并建立 legacy 兼容读取；
+4. 建立 Repository，禁止 UI 直接写任务表；
+5. 补齐数据库事务、迁移、部分成功和中断恢复状态测试；
+6. 通过 CI 构建后，再进入角色快照与真实执行协调器。
+
+技术栈暂定继续使用 sqflite，不因目标模型复杂就立即切换 Drift 或 SQLCipher。具体字段与迁移脚本必须以第 23、25 号文档和真实旧库样本为准。
