@@ -3,7 +3,7 @@ name: Build Model Office APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, v2/ui-foundation]
 permissions:
   contents: read
 jobs:
@@ -88,6 +88,19 @@ jobs:
           grep -q '04 拉取并选择模型' lib/screens/members.dart
           grep -q '测试模型并创建成员' lib/screens/members.dart
           grep -q 'maxHeight: MediaQuery.sizeOf(dialogContext).height \* .94' lib/screens/members.dart
+      - name: Apply local-first task domain schema v4 foundation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s patches/task_engine_v4/app_database.dart
+          test -s patches/task_engine_v4/task_repository.dart
+          test -s patches/task_engine_v4/task_repository_contract_test.dart
+          cp patches/task_engine_v4/app_database.dart lib/data/app_database.dart
+          cp patches/task_engine_v4/task_repository.dart lib/data/task_repository.dart
+          cp patches/task_engine_v4/task_repository_contract_test.dart test/task_repository_contract_test.dart
+          grep -q 'version: 4' lib/data/app_database.dart
+          grep -q 'Future<void> confirmTask' lib/data/task_repository.dart
+          grep -q 'UNIQUE(participant_id, attempt_no)' lib/data/app_database.dart
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
