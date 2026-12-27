@@ -107,7 +107,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (sheetContext) => SafeArea(
+      builder: (_) => SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           decoration: const BoxDecoration(
