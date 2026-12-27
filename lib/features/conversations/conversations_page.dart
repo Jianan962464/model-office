@@ -139,6 +139,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
       ),
     );
   }
+}
 
 class _FilterTab extends StatelessWidget {
   const _FilterTab({required this.label, required this.selected, required this.onTap});
