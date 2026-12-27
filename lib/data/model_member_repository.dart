@@ -22,24 +22,25 @@ class ModelMemberConfig {
   final bool hasApiKeyOverride;
 
   Map<String, Object?> toJson() => {
-    'id': id,
-    'name': name,
-    'modelId': modelId,
-    'apiProfileId': apiProfileId,
-    'apiProfileName': apiProfileName,
-    'baseUrlOverride': baseUrlOverride,
-    'hasApiKeyOverride': hasApiKeyOverride,
-  };
+        'id': id,
+        'name': name,
+        'modelId': modelId,
+        'apiProfileId': apiProfileId,
+        'apiProfileName': apiProfileName,
+        'baseUrlOverride': baseUrlOverride,
+        'hasApiKeyOverride': hasApiKeyOverride,
+      };
 
-  factory ModelMemberConfig.fromJson(Map<String, dynamic> json) => ModelMemberConfig(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    modelId: json['modelId'] as String,
-    apiProfileId: json['apiProfileId'] as String,
-    apiProfileName: json['apiProfileName'] as String,
-    baseUrlOverride: json['baseUrlOverride'] as String?,
-    hasApiKeyOverride: json['hasApiKeyOverride'] as bool? ?? false,
-  );
+  factory ModelMemberConfig.fromJson(Map<String, dynamic> json) =>
+      ModelMemberConfig(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        modelId: json['modelId'] as String,
+        apiProfileId: json['apiProfileId'] as String,
+        apiProfileName: json['apiProfileName'] as String,
+        baseUrlOverride: json['baseUrlOverride'] as String?,
+        hasApiKeyOverride: json['hasApiKeyOverride'] as bool? ?? false,
+      );
 }
 
 class ModelMemberRepository {
@@ -54,7 +55,8 @@ class ModelMemberRepository {
       if (decoded is! List) return [];
       return decoded
           .whereType<Map>()
-          .map((item) => ModelMemberConfig.fromJson(Map<String, dynamic>.from(item)))
+          .map((item) =>
+              ModelMemberConfig.fromJson(Map<String, dynamic>.from(item)))
           .toList();
     } catch (_) {
       return [];
@@ -65,7 +67,8 @@ class ModelMemberRepository {
     final prefs = await SharedPreferences.getInstance();
     final members = await loadMembers();
     final updated = [...members.where((item) => item.id != member.id), member];
-    await prefs.setString(_storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
+    await prefs.setString(
+        _storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
   }
 
   Future<void> deleteMember(String memberId) async {
@@ -73,7 +76,10 @@ class ModelMemberRepository {
     final members = await loadMembers();
     await prefs.setString(
       _storageKey,
-      jsonEncode(members.where((item) => item.id != memberId).map((item) => item.toJson()).toList()),
+      jsonEncode(members
+          .where((item) => item.id != memberId)
+          .map((item) => item.toJson())
+          .toList()),
     );
   }
 }

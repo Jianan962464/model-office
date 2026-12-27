@@ -29,8 +29,18 @@ void main() {
 
   test('deleting a member removes only that member', () async {
     final repository = ModelMemberRepository();
-    const first = ModelMemberConfig(id: 'one', name: 'A', modelId: 'a', apiProfileId: 'api', apiProfileName: 'API');
-    const second = ModelMemberConfig(id: 'two', name: 'B', modelId: 'b', apiProfileId: 'api', apiProfileName: 'API');
+    const first = ModelMemberConfig(
+        id: 'one',
+        name: 'A',
+        modelId: 'a',
+        apiProfileId: 'api',
+        apiProfileName: 'API');
+    const second = ModelMemberConfig(
+        id: 'two',
+        name: 'B',
+        modelId: 'b',
+        apiProfileId: 'api',
+        apiProfileName: 'API');
     await repository.saveMember(first);
     await repository.saveMember(second);
     await repository.deleteMember('one');

@@ -11,17 +11,20 @@ void main() {
   ];
 
   test('task-only role cannot see shared sources or member outputs', () {
-    final visible = TaskContextResolver.resolve(scope: 'task_only', available: items);
+    final visible =
+        TaskContextResolver.resolve(scope: 'task_only', available: items);
     expect(visible.map((item) => item.id), ['goal']);
   });
 
   test('verified-output scope excludes unverified peer claims', () {
-    final visible = TaskContextResolver.resolve(scope: 'task_and_verified_outputs', available: items);
+    final visible = TaskContextResolver.resolve(
+        scope: 'task_and_verified_outputs', available: items);
     expect(visible.map((item) => item.id), ['goal', 'source', 'verified']);
   });
 
   test('unknown scope fails closed to task goal only', () {
-    final visible = TaskContextResolver.resolve(scope: 'unknown_scope', available: items);
+    final visible =
+        TaskContextResolver.resolve(scope: 'unknown_scope', available: items);
     expect(visible.map((item) => item.id), ['goal']);
   });
 }

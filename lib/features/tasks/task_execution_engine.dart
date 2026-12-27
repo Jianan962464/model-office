@@ -29,11 +29,11 @@ class TaskMemberRunResult {
   final String? error;
 
   Map<String, Object?> toJson() => {
-    'assignment': assignment.toJson(),
-    'status': status.name,
-    'output': output,
-    'error': error,
-  };
+        'assignment': assignment.toJson(),
+        'status': status.name,
+        'output': output,
+        'error': error,
+      };
 
   factory TaskMemberRunResult.fromJson(Map<String, dynamic> json) =>
       TaskMemberRunResult(
@@ -52,12 +52,13 @@ class TaskMemberRunResult {
     TaskMemberRunStatus? status,
     String? output,
     String? error,
-  }) => TaskMemberRunResult(
-    assignment: assignment,
-    status: status ?? this.status,
-    output: output ?? this.output,
-    error: error ?? this.error,
-  );
+  }) =>
+      TaskMemberRunResult(
+        assignment: assignment,
+        status: status ?? this.status,
+        output: output ?? this.output,
+        error: error ?? this.error,
+      );
 }
 
 class TaskExecutionSnapshot {
@@ -71,16 +72,17 @@ class TaskExecutionSnapshot {
   final TaskRunStatus status;
   final List<TaskMemberRunResult> members;
 
-  int get completedCount =>
-      members.where((item) => item.status == TaskMemberRunStatus.completed).length;
+  int get completedCount => members
+      .where((item) => item.status == TaskMemberRunStatus.completed)
+      .length;
   int get failedCount =>
       members.where((item) => item.status == TaskMemberRunStatus.failed).length;
 
   Map<String, Object?> toJson() => {
-    'taskId': taskId,
-    'status': status.name,
-    'members': members.map((item) => item.toJson()).toList(),
-  };
+        'taskId': taskId,
+        'status': status.name,
+        'members': members.map((item) => item.toJson()).toList(),
+      };
 
   factory TaskExecutionSnapshot.fromJson(Map<String, dynamic> json) =>
       TaskExecutionSnapshot(
@@ -104,7 +106,8 @@ typedef TaskMemberInvoker = Future<String> Function({
   required TaskExecutionCancellationToken cancellationToken,
 });
 
-typedef TaskExecutionListener = FutureOr<void> Function(TaskExecutionSnapshot snapshot);
+typedef TaskExecutionListener = FutureOr<void> Function(
+    TaskExecutionSnapshot snapshot);
 
 class TaskExecutionEngine {
   Future<TaskExecutionSnapshot> execute({
@@ -143,12 +146,14 @@ class TaskExecutionEngine {
     Future<void> runAt(int index) async {
       final assignment = assignments[index];
       if (cancellationToken.isCancelled) {
-        results[index] = results[index].copyWith(status: TaskMemberRunStatus.cancelled);
+        results[index] =
+            results[index].copyWith(status: TaskMemberRunStatus.cancelled);
         await publish();
         return;
       }
 
-      results[index] = results[index].copyWith(status: TaskMemberRunStatus.running);
+      results[index] =
+          results[index].copyWith(status: TaskMemberRunStatus.running);
       await publish();
 
       try {
@@ -157,14 +162,16 @@ class TaskExecutionEngine {
           scope: role.contextScope,
           available: availableContext,
         );
-        final prompt = _composePrompt(task: task, assignment: assignment, context: context);
+        final prompt = _composePrompt(
+            task: task, assignment: assignment, context: context);
         final output = await invokeMember(
           assignment: assignment,
           prompt: prompt,
           cancellationToken: cancellationToken,
         );
         if (cancellationToken.isCancelled) {
-          results[index] = results[index].copyWith(status: TaskMemberRunStatus.cancelled);
+          results[index] =
+              results[index].copyWith(status: TaskMemberRunStatus.cancelled);
         } else if (output.trim().isEmpty) {
           results[index] = results[index].copyWith(
             status: TaskMemberRunStatus.failed,
@@ -206,8 +213,12 @@ class TaskExecutionEngine {
   ) {
     if (cancelled) return TaskRunStatus.cancelled;
     if (results.isEmpty) return TaskRunStatus.failed;
-    final completed = results.where((item) => item.status == TaskMemberRunStatus.completed).length;
-    final failed = results.where((item) => item.status == TaskMemberRunStatus.failed).length;
+    final completed = results
+        .where((item) => item.status == TaskMemberRunStatus.completed)
+        .length;
+    final failed = results
+        .where((item) => item.status == TaskMemberRunStatus.failed)
+        .length;
     if (completed == results.length) return TaskRunStatus.completed;
     if (completed > 0) return TaskRunStatus.partial;
     if (failed > 0) return TaskRunStatus.failed;
@@ -263,7 +274,8 @@ ${role.collaborationRules.isEmpty ? '如发现信息不足或与其他结论冲�
 ${contextText.isEmpty ? '除任务目标外，没有其他可用上下文。' : contextText}
 
 严格遵守上述职责和上下文范围。区分事实、推断与未知项，不得编造来源或数据。
-'''.trim();
+'''
+        .trim();
   }
 
   String _safeError(Object error) {

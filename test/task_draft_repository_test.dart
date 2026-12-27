@@ -27,8 +27,10 @@ void main() {
 
   test('task draft deletion removes the selected draft', () async {
     final repository = TaskDraftRepository();
-    const one = TaskDraftRecord(id: 'one', title: '一', goal: '目标一', mode: '并行协作', role: '研究分析');
-    const two = TaskDraftRecord(id: 'two', title: '二', goal: '目标二', mode: '顺序执行', role: '事实核查');
+    const one = TaskDraftRecord(
+        id: 'one', title: '一', goal: '目标一', mode: '并行协作', role: '研究分析');
+    const two = TaskDraftRecord(
+        id: 'two', title: '二', goal: '目标二', mode: '顺序执行', role: '事实核查');
     await repository.saveDraft(one);
     await repository.saveDraft(two);
     await repository.deleteDraft('one');
@@ -37,7 +39,9 @@ void main() {
     expect(restored.map((item) => item.id).toList(), ['two']);
   });
 
-  test('task role definitions and member assignments preserve versioned snapshots', () async {
+  test(
+      'task role definitions and member assignments preserve versioned snapshots',
+      () async {
     const role = TaskRoleDefinition(
       id: 'risk-review',
       name: '风险审查',
@@ -69,6 +73,7 @@ void main() {
     expect(restored.roles.single.version, 3);
     expect(restored.assignments.single.memberId, 'member-1');
     expect(restored.assignments.single.roleSnapshot.prohibitions, '不得替代最终决策。');
-    expect(restored.assignments.single.roleSnapshot.contextScope, 'task_and_verified_outputs');
+    expect(restored.assignments.single.roleSnapshot.contextScope,
+        'task_and_verified_outputs');
   });
 }

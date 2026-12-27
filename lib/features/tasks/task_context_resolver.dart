@@ -28,11 +28,27 @@ class TaskContextResolver {
     final allowedKinds = switch (scope) {
       'task_only' => const {'task_goal'},
       'task_and_shared_sources' => const {'task_goal', 'shared_source'},
-      'task_and_peer_claims' => const {'task_goal', 'shared_source', 'peer_claim'},
-      'task_and_verified_outputs' => const {'task_goal', 'shared_source', 'verified_output'},
-      'task_and_all_role_outputs' => const {'task_goal', 'shared_source', 'peer_claim', 'verified_output', 'role_output'},
+      'task_and_peer_claims' => const {
+          'task_goal',
+          'shared_source',
+          'peer_claim'
+        },
+      'task_and_verified_outputs' => const {
+          'task_goal',
+          'shared_source',
+          'verified_output'
+        },
+      'task_and_all_role_outputs' => const {
+          'task_goal',
+          'shared_source',
+          'peer_claim',
+          'verified_output',
+          'role_output'
+        },
       _ => const {'task_goal'},
     };
-    return available.where((item) => allowedKinds.contains(item.kind)).toList(growable: false);
+    return available
+        .where((item) => allowedKinds.contains(item.kind))
+        .toList(growable: false);
   }
 }

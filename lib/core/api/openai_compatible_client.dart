@@ -10,7 +10,8 @@ class ModelOption {
 }
 
 class ApiRequestFailure implements Exception {
-  const ApiRequestFailure({required this.code, required this.message, required this.retryable});
+  const ApiRequestFailure(
+      {required this.code, required this.message, required this.retryable});
   final String code;
   final String message;
   final bool retryable;
@@ -20,18 +21,21 @@ class ApiRequestFailure implements Exception {
 }
 
 class OpenAICompatibleClient {
-  OpenAICompatibleClient({http.Client? client, this.timeout = const Duration(seconds: 25)})
+  OpenAICompatibleClient(
+      {http.Client? client, this.timeout = const Duration(seconds: 25)})
       : _client = client ?? http.Client();
 
   final http.Client _client;
   final Duration timeout;
 
-  Future<int> testConnection({required String baseUrl, required String apiKey}) async {
+  Future<int> testConnection(
+      {required String baseUrl, required String apiKey}) async {
     final models = await fetchModels(baseUrl: baseUrl, apiKey: apiKey);
     return models.length;
   }
 
-  Future<List<ModelOption>> fetchModels({required String baseUrl, required String apiKey}) async {
+  Future<List<ModelOption>> fetchModels(
+      {required String baseUrl, required String apiKey}) async {
     final uri = _endpoint(baseUrl, 'models');
     final response = await _send(
       () => _client.get(uri, headers: _headers(apiKey)).timeout(timeout),
@@ -40,7 +44,10 @@ class OpenAICompatibleClient {
     final body = _decode(response.body, response.statusCode, apiKey);
     final data = body['data'];
     if (data is! List) {
-      throw const ApiRequestFailure(code: 'invalid_response', message: '供应商返回的数据格式不正确，未找到模型列表。', retryable: false);
+      throw const ApiRequestFailure(
+          code: 'invalid_response',
+          message: '供应商返回的数据格式不正确，未找到模型列表。',
+          retryable: false);
     }
     final unique = <String>{};
     final models = <ModelOption>[];
@@ -81,10 +88,12 @@ class OpenAICompatibleClient {
     double? temperature,
   }) async {
     if (modelId.trim().isEmpty) {
-      throw const ApiRequestFailure(code: 'model_required', message: '请先选择模型。', retryable: false);
+      throw const ApiRequestFailure(
+          code: 'model_required', message: '请先选择模型。', retryable: false);
     }
     if (messages.isEmpty) {
-      throw const ApiRequestFailure(code: 'messages_required', message: '至少需要一条对话消息。', retryable: false);
+      throw const ApiRequestFailure(
+          code: 'messages_required', message: '至少需要一条对话消息。', retryable: false);
     }
     final payload = <String, Object?>{
       'model': modelId.trim(),
@@ -93,11 +102,13 @@ class OpenAICompatibleClient {
       if (temperature != null) 'temperature': temperature,
     };
     final response = await _send(
-      () => _client.post(
-        _endpoint(baseUrl, 'chat/completions'),
-        headers: _headers(apiKey),
-        body: jsonEncode(payload),
-      ).timeout(timeout),
+      () => _client
+          .post(
+            _endpoint(baseUrl, 'chat/completions'),
+            headers: _headers(apiKey),
+            body: jsonEncode(payload),
+          )
+          .timeout(timeout),
       apiKey,
     );
     final body = _decode(response.body, response.statusCode, apiKey);
@@ -134,7 +145,8 @@ class OpenAICompatibleClient {
     );
   }
 
-  Future<http.Response> _send(Future<http.Response> Function() request, String apiKey) async {
+  Future<http.Response> _send(
+      Future<http.Response> Function() request, String apiKey) async {
     try {
       final response = await request();
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -142,15 +154,25 @@ class OpenAICompatibleClient {
       }
       return response;
     } on TimeoutException {
-      throw const ApiRequestFailure(code: 'timeout', message: '连接超时，请检查网络或稍后重试。', retryable: true);
+      throw const ApiRequestFailure(
+          code: 'timeout', message: '连接超时，请检查网络或稍后重试。', retryable: true);
     } on ApiRequestFailure {
       rethrow;
     } on http.ClientException {
-      throw const ApiRequestFailure(code: 'network_error', message: '网络连接失败，请检查 Base URL 与网络状态。', retryable: true);
+      throw const ApiRequestFailure(
+          code: 'network_error',
+          message: '网络连接失败，请检查 Base URL 与网络状态。',
+          retryable: true);
     } on SocketException {
-      throw const ApiRequestFailure(code: 'network_error', message: '网络连接失败，请检查 Base URL 与网络状态。', retryable: true);
+      throw const ApiRequestFailure(
+          code: 'network_error',
+          message: '网络连接失败，请检查 Base URL 与网络状态。',
+          retryable: true);
     } on HandshakeException {
-      throw const ApiRequestFailure(code: 'tls_error', message: '安全连接建立失败，请检查服务端证书与网络环境。', retryable: true);
+      throw const ApiRequestFailure(
+          code: 'tls_error',
+          message: '安全连接建立失败，请检查服务端证书与网络环境。',
+          retryable: true);
     }
   }
 
@@ -166,7 +188,10 @@ class OpenAICompatibleClient {
       );
     }
     if (decoded is! Map) {
-      throw const ApiRequestFailure(code: 'invalid_response', message: '供应商返回的数据格式不正确。', retryable: false);
+      throw const ApiRequestFailure(
+          code: 'invalid_response',
+          message: '供应商返回的数据格式不正确。',
+          retryable: false);
     }
     return Map<String, dynamic>.from(decoded);
   }
@@ -194,7 +219,10 @@ class OpenAICompatibleClient {
                     : body.isEmpty
                         ? '供应商拒绝了请求（HTTP $status）。'
                         : '请求失败（HTTP $status）：$body';
-    throw ApiRequestFailure(code: code, message: message, retryable: status == 429 || status >= 500);
+    throw ApiRequestFailure(
+        code: code,
+        message: message,
+        retryable: status == 429 || status >= 500);
   }
 
   String _safeErrorMessage(String raw, String apiKey) {
@@ -203,7 +231,9 @@ class OpenAICompatibleClient {
       if (decoded is Map) {
         final error = decoded['error'];
         if (error is Map && error['message'] is String) {
-          return (error['message'] as String).replaceAll(apiKey, '[已隐藏]').trim();
+          return (error['message'] as String)
+              .replaceAll(apiKey, '[已隐藏]')
+              .trim();
         }
         if (error is String) return error.replaceAll(apiKey, '[已隐藏]').trim();
       }
@@ -215,18 +245,23 @@ class OpenAICompatibleClient {
 
   Uri _endpoint(String baseUrl, String endpoint) {
     final parsed = Uri.tryParse(baseUrl.trim());
-    if (parsed == null || (parsed.scheme != 'https' && parsed.scheme != 'http') || parsed.host.isEmpty) {
-      throw const ApiRequestFailure(code: 'invalid_base_url', message: 'Base URL 格式无效，请填写完整的 http(s) 地址。', retryable: false);
+    if (parsed == null ||
+        (parsed.scheme != 'https' && parsed.scheme != 'http') ||
+        parsed.host.isEmpty) {
+      throw const ApiRequestFailure(
+          code: 'invalid_base_url',
+          message: 'Base URL 格式无效，请填写完整的 http(s) 地址。',
+          retryable: false);
     }
     final path = parsed.path.replaceFirst(RegExp(r'/+$'), '');
     return parsed.replace(path: '$path/$endpoint', query: null, fragment: null);
   }
 
   Map<String, String> _headers(String apiKey) => {
-    'Authorization': 'Bearer ${apiKey.trim()}',
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-  };
+        'Authorization': 'Bearer ${apiKey.trim()}',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      };
 
   void close() => _client.close();
 }

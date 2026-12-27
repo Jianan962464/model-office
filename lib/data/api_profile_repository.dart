@@ -18,18 +18,19 @@ class ApiProfileConfig {
   final String baseUrl;
 
   Map<String, Object?> toJson() => {
-    'id': id,
-    'name': name,
-    'vendor': vendor,
-    'baseUrl': baseUrl,
-  };
+        'id': id,
+        'name': name,
+        'vendor': vendor,
+        'baseUrl': baseUrl,
+      };
 
-  factory ApiProfileConfig.fromJson(Map<String, dynamic> json) => ApiProfileConfig(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    vendor: json['vendor'] as String,
-    baseUrl: json['baseUrl'] as String,
-  );
+  factory ApiProfileConfig.fromJson(Map<String, dynamic> json) =>
+      ApiProfileConfig(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        vendor: json['vendor'] as String,
+        baseUrl: json['baseUrl'] as String,
+      );
 }
 
 class ApiProfileRepository {
@@ -48,7 +49,8 @@ class ApiProfileRepository {
       if (decoded is! List) return [];
       return decoded
           .whereType<Map>()
-          .map((item) => ApiProfileConfig.fromJson(Map<String, dynamic>.from(item)))
+          .map((item) =>
+              ApiProfileConfig.fromJson(Map<String, dynamic>.from(item)))
           .toList();
     } catch (_) {
       return [];
@@ -58,9 +60,13 @@ class ApiProfileRepository {
   Future<void> saveProfile(ApiProfileConfig profile, String apiKey) async {
     final prefs = await SharedPreferences.getInstance();
     final profiles = await loadProfiles();
-    final updated = [...profiles.where((item) => item.id != profile.id), profile];
+    final updated = [
+      ...profiles.where((item) => item.id != profile.id),
+      profile
+    ];
     await _credentials.saveApiKey(profile.id, apiKey);
-    await prefs.setString(_storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
+    await prefs.setString(
+        _storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
   }
 
   Future<void> deleteProfile(String profileId) async {
@@ -68,14 +74,21 @@ class ApiProfileRepository {
     final profiles = await loadProfiles();
     await prefs.setString(
       _storageKey,
-      jsonEncode(profiles.where((item) => item.id != profileId).map((item) => item.toJson()).toList()),
+      jsonEncode(profiles
+          .where((item) => item.id != profileId)
+          .map((item) => item.toJson())
+          .toList()),
     );
     await _credentials.deleteApiKey(profileId);
   }
 
-  Future<String?> readApiKey(String profileId) => _credentials.readApiKey(profileId);
+  Future<String?> readApiKey(String profileId) =>
+      _credentials.readApiKey(profileId);
 
-  Future<void> saveMemberApiKey(String memberId, String apiKey) => _credentials.saveMemberApiKey(memberId, apiKey);
-  Future<String?> readMemberApiKey(String memberId) => _credentials.readMemberApiKey(memberId);
-  Future<void> deleteMemberApiKey(String memberId) => _credentials.deleteMemberApiKey(memberId);
+  Future<void> saveMemberApiKey(String memberId, String apiKey) =>
+      _credentials.saveMemberApiKey(memberId, apiKey);
+  Future<String?> readMemberApiKey(String memberId) =>
+      _credentials.readMemberApiKey(memberId);
+  Future<void> deleteMemberApiKey(String memberId) =>
+      _credentials.deleteMemberApiKey(memberId);
 }

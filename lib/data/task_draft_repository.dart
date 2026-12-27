@@ -24,26 +24,27 @@ class TaskRoleDefinition {
   final int version;
 
   Map<String, Object?> toJson() => {
-    'id': id,
-    'name': name,
-    'responsibilities': responsibilities,
-    'contextScope': contextScope,
-    'outputFormat': outputFormat,
-    'prohibitions': prohibitions,
-    'collaborationRules': collaborationRules,
-    'version': version,
-  };
+        'id': id,
+        'name': name,
+        'responsibilities': responsibilities,
+        'contextScope': contextScope,
+        'outputFormat': outputFormat,
+        'prohibitions': prohibitions,
+        'collaborationRules': collaborationRules,
+        'version': version,
+      };
 
-  factory TaskRoleDefinition.fromJson(Map<String, dynamic> json) => TaskRoleDefinition(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    responsibilities: json['responsibilities'] as String? ?? '',
-    contextScope: json['contextScope'] as String? ?? 'task_only',
-    outputFormat: json['outputFormat'] as String? ?? '结构化报告',
-    prohibitions: json['prohibitions'] as String? ?? '',
-    collaborationRules: json['collaborationRules'] as String? ?? '',
-    version: json['version'] as int? ?? 1,
-  );
+  factory TaskRoleDefinition.fromJson(Map<String, dynamic> json) =>
+      TaskRoleDefinition(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        responsibilities: json['responsibilities'] as String? ?? '',
+        contextScope: json['contextScope'] as String? ?? 'task_only',
+        outputFormat: json['outputFormat'] as String? ?? '结构化报告',
+        prohibitions: json['prohibitions'] as String? ?? '',
+        collaborationRules: json['collaborationRules'] as String? ?? '',
+        version: json['version'] as int? ?? 1,
+      );
 }
 
 class TaskRoleAssignment {
@@ -60,18 +61,20 @@ class TaskRoleAssignment {
   final TaskRoleDefinition roleSnapshot;
 
   Map<String, Object?> toJson() => {
-    'memberId': memberId,
-    'memberName': memberName,
-    'roleId': roleId,
-    'roleSnapshot': roleSnapshot.toJson(),
-  };
+        'memberId': memberId,
+        'memberName': memberName,
+        'roleId': roleId,
+        'roleSnapshot': roleSnapshot.toJson(),
+      };
 
-  factory TaskRoleAssignment.fromJson(Map<String, dynamic> json) => TaskRoleAssignment(
-    memberId: json['memberId'] as String,
-    memberName: json['memberName'] as String,
-    roleId: json['roleId'] as String,
-    roleSnapshot: TaskRoleDefinition.fromJson(Map<String, dynamic>.from(json['roleSnapshot'] as Map)),
-  );
+  factory TaskRoleAssignment.fromJson(Map<String, dynamic> json) =>
+      TaskRoleAssignment(
+        memberId: json['memberId'] as String,
+        memberName: json['memberName'] as String,
+        roleId: json['roleId'] as String,
+        roleSnapshot: TaskRoleDefinition.fromJson(
+            Map<String, dynamic>.from(json['roleSnapshot'] as Map)),
+      );
 }
 
 class TaskDraftRecord {
@@ -98,34 +101,37 @@ class TaskDraftRecord {
   final int schemaVersion;
 
   Map<String, Object?> toJson() => {
-    'id': id,
-    'title': title,
-    'goal': goal,
-    'mode': mode,
-    'role': role,
-    'roles': roles.map((item) => item.toJson()).toList(),
-    'assignments': assignments.map((item) => item.toJson()).toList(),
-    'status': status,
-    'schemaVersion': schemaVersion,
-  };
+        'id': id,
+        'title': title,
+        'goal': goal,
+        'mode': mode,
+        'role': role,
+        'roles': roles.map((item) => item.toJson()).toList(),
+        'assignments': assignments.map((item) => item.toJson()).toList(),
+        'status': status,
+        'schemaVersion': schemaVersion,
+      };
 
-  factory TaskDraftRecord.fromJson(Map<String, dynamic> json) => TaskDraftRecord(
-    id: json['id'] as String,
-    title: json['title'] as String,
-    goal: json['goal'] as String,
-    mode: json['mode'] as String,
-    role: json['role'] as String,
-    roles: (json['roles'] as List<dynamic>? ?? const [])
-        .whereType<Map>()
-        .map((item) => TaskRoleDefinition.fromJson(Map<String, dynamic>.from(item)))
-        .toList(),
-    assignments: (json['assignments'] as List<dynamic>? ?? const [])
-        .whereType<Map>()
-        .map((item) => TaskRoleAssignment.fromJson(Map<String, dynamic>.from(item)))
-        .toList(),
-    status: json['status'] as String? ?? 'draft',
-    schemaVersion: json['schemaVersion'] as int? ?? 1,
-  );
+  factory TaskDraftRecord.fromJson(Map<String, dynamic> json) =>
+      TaskDraftRecord(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        goal: json['goal'] as String,
+        mode: json['mode'] as String,
+        role: json['role'] as String,
+        roles: (json['roles'] as List<dynamic>? ?? const [])
+            .whereType<Map>()
+            .map((item) =>
+                TaskRoleDefinition.fromJson(Map<String, dynamic>.from(item)))
+            .toList(),
+        assignments: (json['assignments'] as List<dynamic>? ?? const [])
+            .whereType<Map>()
+            .map((item) =>
+                TaskRoleAssignment.fromJson(Map<String, dynamic>.from(item)))
+            .toList(),
+        status: json['status'] as String? ?? 'draft',
+        schemaVersion: json['schemaVersion'] as int? ?? 1,
+      );
 }
 
 class TaskRolePresets {
@@ -181,7 +187,8 @@ class TaskDraftRepository {
       if (decoded is! List) return [];
       return decoded
           .whereType<Map>()
-          .map((item) => TaskDraftRecord.fromJson(Map<String, dynamic>.from(item)))
+          .map((item) =>
+              TaskDraftRecord.fromJson(Map<String, dynamic>.from(item)))
           .toList();
     } catch (_) {
       return [];
@@ -192,7 +199,8 @@ class TaskDraftRepository {
     final prefs = await SharedPreferences.getInstance();
     final drafts = await loadDrafts();
     final updated = [...drafts.where((item) => item.id != draft.id), draft];
-    await prefs.setString(_storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
+    await prefs.setString(
+        _storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
   }
 
   Future<void> deleteDraft(String draftId) async {
@@ -200,7 +208,10 @@ class TaskDraftRepository {
     final drafts = await loadDrafts();
     await prefs.setString(
       _storageKey,
-      jsonEncode(drafts.where((item) => item.id != draftId).map((item) => item.toJson()).toList()),
+      jsonEncode(drafts
+          .where((item) => item.id != draftId)
+          .map((item) => item.toJson())
+          .toList()),
     );
   }
 }

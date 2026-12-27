@@ -6,23 +6,27 @@ import 'package:http/testing.dart';
 import 'package:model_office/core/api/openai_compatible_client.dart';
 
 void main() {
-  test('fetchModels returns only unique models exposed by the supplied key', () async {
+  test('fetchModels returns only unique models exposed by the supplied key',
+      () async {
     late String authorization;
     final client = OpenAICompatibleClient(client: MockClient((request) async {
       authorization = request.headers['Authorization']!;
       expect(request.url.path, '/v1/models');
-      return http.Response(jsonEncode({
-        'data': [
-          {'id': 'model-z'},
-          {'id': 'model-a'},
-          {'id': 'model-z'},
-          {'name': 'missing-id'},
-          null,
-        ],
-      }), 200);
+      return http.Response(
+          jsonEncode({
+            'data': [
+              {'id': 'model-z'},
+              {'id': 'model-a'},
+              {'id': 'model-z'},
+              {'name': 'missing-id'},
+              null,
+            ],
+          }),
+          200);
     }));
 
-    final models = await client.fetchModels(baseUrl: 'https://api.example.com/v1/', apiKey: 'secret-test-key');
+    final models = await client.fetchModels(
+        baseUrl: 'https://api.example.com/v1/', apiKey: 'secret-test-key');
 
     expect(authorization, 'Bearer secret-test-key');
     expect(models.map((model) => model.id).toList(), ['model-a', 'model-z']);
@@ -32,10 +36,19 @@ void main() {
   test('connection test validates the API models endpoint', () async {
     final client = OpenAICompatibleClient(client: MockClient((request) async {
       expect(request.method, 'GET');
-      return http.Response(jsonEncode({'data': [{'id': 'available-model'}]}), 200);
+      return http.Response(
+          jsonEncode({
+            'data': [
+              {'id': 'available-model'}
+            ]
+          }),
+          200);
     }));
 
-    expect(await client.testConnection(baseUrl: 'https://api.example.com/v1', apiKey: 'key'), 1);
+    expect(
+        await client.testConnection(
+            baseUrl: 'https://api.example.com/v1', apiKey: 'key'),
+        1);
     client.close();
   });
 
@@ -47,24 +60,39 @@ void main() {
       expect(body['model'], 'available-model');
       expect(body['max_tokens'], 8);
       expect(body['messages'], isA<List>());
-      return http.Response(jsonEncode({'id': 'completion-test', 'choices': [{'message': {'content': 'OK'}}]}), 200);
+      return http.Response(
+          jsonEncode({
+            'id': 'completion-test',
+            'choices': [
+              {
+                'message': {'content': 'OK'}
+              }
+            ]
+          }),
+          200);
     }));
 
     await expectLater(
-      client.testModel(baseUrl: 'https://api.example.com/v1', apiKey: 'key', modelId: 'available-model'),
+      client.testModel(
+          baseUrl: 'https://api.example.com/v1',
+          apiKey: 'key',
+          modelId: 'available-model'),
       completes,
     );
     client.close();
   });
 
-  test('chatCompletion returns model text and rejects empty responses', () async {
+  test('chatCompletion returns model text and rejects empty responses',
+      () async {
     http.Request? capturedRequest;
     final client = OpenAICompatibleClient(client: MockClient((request) async {
       capturedRequest = request;
       return http.Response.bytes(
         utf8.encode(jsonEncode({
           'choices': [
-            {'message': {'content': '  已完成分析。  '}}
+            {
+              'message': {'content': '  已完成分析。  '}
+            }
           ],
         })),
         200,
@@ -95,7 +123,8 @@ void main() {
     expect(payload['temperature'], 0.2);
     client.close();
 
-    final emptyClient = OpenAICompatibleClient(client: MockClient((request) async {
+    final emptyClient =
+        OpenAICompatibleClient(client: MockClient((request) async {
       return http.Response(jsonEncode({'choices': []}), 200);
     }));
     await expectLater(
@@ -103,21 +132,30 @@ void main() {
         baseUrl: 'https://api.example.com/v1',
         apiKey: 'key',
         modelId: 'research-model',
-        messages: const [{'role': 'user', 'content': 'hello'}],
+        messages: const [
+          {'role': 'user', 'content': 'hello'}
+        ],
       ),
-      throwsA(isA<ApiRequestFailure>().having((error) => error.code, 'code', 'empty_completion')),
+      throwsA(isA<ApiRequestFailure>()
+          .having((error) => error.code, 'code', 'empty_completion')),
     );
     emptyClient.close();
   });
 
   test('unauthorized responses return a sanitized credential error', () async {
     final client = OpenAICompatibleClient(client: MockClient((request) async {
-      return http.Response(jsonEncode({'error': {'message': 'invalid key'}}), 401);
+      return http.Response(
+          jsonEncode({
+            'error': {'message': 'invalid key'}
+          }),
+          401);
     }));
 
     await expectLater(
-      client.fetchModels(baseUrl: 'https://api.example.com/v1', apiKey: 'secret'),
-      throwsA(isA<ApiRequestFailure>().having((error) => error.code, 'code', 'authentication_failed')),
+      client.fetchModels(
+          baseUrl: 'https://api.example.com/v1', apiKey: 'secret'),
+      throwsA(isA<ApiRequestFailure>()
+          .having((error) => error.code, 'code', 'authentication_failed')),
     );
     client.close();
   });

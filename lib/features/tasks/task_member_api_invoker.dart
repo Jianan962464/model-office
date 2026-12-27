@@ -60,7 +60,8 @@ class TaskMemberApiInvoker {
         ? await profiles.readMemberApiKey(member.id)
         : await profiles.readApiKey(profile.id);
     if (apiKey == null || apiKey.trim().isEmpty) {
-      throw const TaskMemberInvocationFailure('API Key 缺失，请检查成员独立凭证或共享 API 配置。');
+      throw const TaskMemberInvocationFailure(
+          'API Key 缺失，请检查成员独立凭证或共享 API 配置。');
     }
 
     final baseUrl = member.baseUrlOverride?.trim().isNotEmpty == true

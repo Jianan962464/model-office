@@ -77,7 +77,8 @@ void main() {
       roleId: 'review',
       roleSnapshot: role,
     );
-    TaskExecutionSnapshot snapshot(TaskRunStatus status, TaskMemberRunStatus memberStatus) =>
+    TaskExecutionSnapshot snapshot(
+            TaskRunStatus status, TaskMemberRunStatus memberStatus) =>
         TaskExecutionSnapshot(
           taskId: 'task-queue',
           status: status,
@@ -85,15 +86,18 @@ void main() {
             TaskMemberRunResult(
               assignment: assignment,
               status: memberStatus,
-              output: memberStatus == TaskMemberRunStatus.completed ? '最终结果' : null,
+              output:
+                  memberStatus == TaskMemberRunStatus.completed ? '最终结果' : null,
             ),
           ],
         );
 
     final repository = TaskExecutionRepository();
     await Future.wait([
-      repository.saveSnapshot(snapshot(TaskRunStatus.running, TaskMemberRunStatus.running)),
-      repository.saveSnapshot(snapshot(TaskRunStatus.completed, TaskMemberRunStatus.completed)),
+      repository.saveSnapshot(
+          snapshot(TaskRunStatus.running, TaskMemberRunStatus.running)),
+      repository.saveSnapshot(
+          snapshot(TaskRunStatus.completed, TaskMemberRunStatus.completed)),
     ]);
 
     final restored = await repository.loadSnapshot('task-queue');
