@@ -179,7 +179,7 @@ ModelApi 直接使用单个 `http.Client`：
 
 ## 11. Phase 0 结论
 
-<badge>源码审计初步完成</badge>
+**源码审计初步完成（仍有未决平台验证项）**
 
 现有工程的技术栈足够承接 V2 任务引擎，无须另起一套 Flutter 工程或数据库。下一步进入 Phase 1 时，应以 schema version 4+ 增量迁移为起点，先建立任务域 Repository、事务和运行记录，再逐步接入角色快照与执行协调器。
 
