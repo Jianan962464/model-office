@@ -1,0 +1,77 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'secure_credential_store.dart';
+
+class ApiProfileConfig {
+  const ApiProfileConfig({
+    required this.id,
+    required this.name,
+    required this.vendor,
+    required this.baseUrl,
+  });
+
+  final String id;
+  final String name;
+  final String vendor;
+  final String baseUrl;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'vendor': vendor,
+    'baseUrl': baseUrl,
+  };
+
+  factory ApiProfileConfig.fromJson(Map<String, dynamic> json) => ApiProfileConfig(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    vendor: json['vendor'] as String,
+    baseUrl: json['baseUrl'] as String,
+  );
+}
+
+class ApiProfileRepository {
+  ApiProfileRepository({SecureCredentialStore? credentials})
+      : _credentials = credentials ?? SecureCredentialStore();
+
+  static const _storageKey = 'model_office.api_profiles.v1';
+  final SecureCredentialStore _credentials;
+
+  Future<List<ApiProfileConfig>> loadProfiles() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map((item) => ApiProfileConfig.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveProfile(ApiProfileConfig profile, String apiKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    final profiles = await loadProfiles();
+    final updated = [...profiles.where((item) => item.id != profile.id), profile];
+    await prefs.setString(_storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
+    await _credentials.saveApiKey(profile.id, apiKey);
+  }
+
+  Future<void> deleteProfile(String profileId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final profiles = await loadProfiles();
+    await prefs.setString(
+      _storageKey,
+      jsonEncode(profiles.where((item) => item.id != profileId).map((item) => item.toJson()).toList()),
+    );
+    await _credentials.deleteApiKey(profileId);
+  }
+
+  Future<String?> readApiKey(String profileId) => _credentials.readApiKey(profileId);
+}
