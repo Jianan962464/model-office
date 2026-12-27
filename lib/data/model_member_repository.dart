@@ -1,0 +1,71 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+class ModelMemberConfig {
+  const ModelMemberConfig({
+    required this.id,
+    required this.name,
+    required this.modelId,
+    required this.apiProfileId,
+    required this.apiProfileName,
+  });
+
+  final String id;
+  final String name;
+  final String modelId;
+  final String apiProfileId;
+  final String apiProfileName;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'modelId': modelId,
+    'apiProfileId': apiProfileId,
+    'apiProfileName': apiProfileName,
+  };
+
+  factory ModelMemberConfig.fromJson(Map<String, dynamic> json) => ModelMemberConfig(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    modelId: json['modelId'] as String,
+    apiProfileId: json['apiProfileId'] as String,
+    apiProfileName: json['apiProfileName'] as String,
+  );
+}
+
+class ModelMemberRepository {
+  static const _storageKey = 'model_office.model_members.v1';
+
+  Future<List<ModelMemberConfig>> loadMembers() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map((item) => ModelMemberConfig.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveMember(ModelMemberConfig member) async {
+    final prefs = await SharedPreferences.getInstance();
+    final members = await loadMembers();
+    final updated = [...members.where((item) => item.id != member.id), member];
+    await prefs.setString(_storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
+  }
+
+  Future<void> deleteMember(String memberId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final members = await loadMembers();
+    await prefs.setString(
+      _storageKey,
+      jsonEncode(members.where((item) => item.id != memberId).map((item) => item.toJson()).toList()),
+    );
+  }
+}
