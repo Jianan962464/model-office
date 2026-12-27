@@ -230,7 +230,7 @@ class _WorkspaceHero extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 25),
-          const Text('让不同的模型，\\n一起把事情做好。', style: TextStyle(fontSize: 26, height: 1.32, fontWeight: FontWeight.w700, letterSpacing: -.5, color: Colors.white)),
+          const Text('让不同的模型，\n一起把事情做好。', style: TextStyle(fontSize: 26, height: 1.32, fontWeight: FontWeight.w700, letterSpacing: -.5, color: Colors.white)),
           const SizedBox(height: 9),
           const Text('从交流、协作到交付，让每一步都有迹可循。', style: TextStyle(fontSize: 12, height: 1.6, color: Color(0xFFB8C7DC))),
           const SizedBox(height: 22),
