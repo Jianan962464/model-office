@@ -34,7 +34,6 @@ class _ConversationsPageState extends State<ConversationsPage> {
             SizedBox(height: 7),
             Text('单聊与群聊，统一收纳在这里。', style: TextStyle(fontSize: 13, color: _muted)),
           ])),
-          IconButton(onPressed: _showCreateMenu, icon: const Icon(CupertinoIcons.square_pencil, color: _ink)),
         ]),
       )),
       SliverToBoxAdapter(child: Padding(
@@ -96,49 +95,12 @@ class _ConversationsPageState extends State<ConversationsPage> {
               style: const TextStyle(fontSize: 12, height: 1.65, color: _muted),
             ),
             const SizedBox(height: 20),
-            OutlinedButton.icon(onPressed: _showCreateMenu, icon: const Icon(CupertinoIcons.plus, size: 16), label: const Text('新建会话'), style: OutlinedButton.styleFrom(foregroundColor: _blue, side: const BorderSide(color: Color(0xFFDCE6FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12))),
           ]),
         ),
       )),
     ])),
   );
 
-  void _showCreateMenu() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => SafeArea(
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('开始新的会话', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ink)),
-              const SizedBox(height: 7),
-              const Text(
-                '单聊不需要重复创建：从成员管理进入对应成员的持续会话。这里用于发起群聊。',
-                style: TextStyle(fontSize: 12, height: 1.55, color: _muted),
-              ),
-              const SizedBox(height: 18),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const _ActionIcon(icon: CupertinoIcons.person_3, color: _blue),
-                title: const Text('创建群聊', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _ink)),
-                subtitle: const Text('群聊创建流程将在后续阶段接入', style: TextStyle(fontSize: 11, color: _muted)),
-                trailing: const Text('即将开放', style: TextStyle(fontSize: 10, color: _muted)),
-                onTap: null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _FilterTab extends StatelessWidget {
@@ -181,9 +143,3 @@ class _FilterTab extends StatelessWidget {
   );
 }
 
-class _ActionIcon extends StatelessWidget {
-  const _ActionIcon({required this.icon, required this.color});
-  final IconData icon; final Color color;
-  @override
-  Widget build(BuildContext context) => Container(width: 40, height: 40, decoration: BoxDecoration(color: const Color(0xFFEAF0FF), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: color, size: 19));
-}
