@@ -25,7 +25,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: _canvas,
-    body: SafeArea(bottom: false, child: CustomScrollView(slivers: [
+    body: CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -71,7 +71,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
         ]),
       )),
       SliverFillRemaining(hasScrollBody: false, child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
@@ -95,7 +95,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
           ]),
         ),
       )),
-    ])),
+    ]),
   );
 
 }
