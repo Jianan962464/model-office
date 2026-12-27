@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 root = Path("android/app/src/main/res")
 drawable = root / "drawable"
@@ -48,7 +49,14 @@ manifest = Path("android/app/src/main/AndroidManifest.xml")
 if manifest.exists():
     text = manifest.read_text(encoding="utf-8")
     text = text.replace('android:label="model_office"', 'android:label="Model Office"')
-    text = text.replace('android:label="Model Office"', 'android:label="Model Office"')
+    text = text.replace('android:label="model_office"', 'android:label="Model Office"')
+    if 'android.permission.INTERNET' not in text:
+        text = re.sub(
+            r'(<manifest\\b[^>]*>)',
+            r'\\1\\n    <uses-permission android:name="android.permission.INTERNET"/>',
+            text,
+            count=1,
+        )
     manifest.write_text(text, encoding="utf-8")
 
 print("Model Office launcher branding applied.")
