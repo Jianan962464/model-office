@@ -33,7 +33,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
   }
 
   Future<void> _createDraft() async {
-    final draft = await showModalBottomSheet<TaskDraft>(
+    final draft = await showModalBottomSheet<TaskDraftRecord>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (_) => const _TaskComposer(),
     );
