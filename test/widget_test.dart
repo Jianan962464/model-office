@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:model_office/main.dart';
 
 void main() {
@@ -13,7 +14,7 @@ void main() {
 
   testWidgets('member management is inside settings', (tester) async {
     await tester.pumpWidget(const ModelOfficeApp());
-    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.tap(find.byIcon(CupertinoIcons.gearshape));
     await tester.pumpAndSettle();
     expect(find.text('成员管理'), findsOneWidget);
   });
