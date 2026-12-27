@@ -1,3 +1,4 @@
+import 'features/tasks/task_center_page.dart';
 import 'features/conversations/conversations_page.dart';
 import 'features/members/member_management_page.dart';
 import 'dart:ui';
@@ -37,7 +38,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int selected = 0;
-  final pages = const [HomeView(), ConversationsPage(), TasksView(), ArchiveView()];
+  final pages = const [HomeView(), ConversationsPage(), TaskCenterPage(), ArchiveView()];
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
