@@ -1,4 +1,9 @@
 import 'package:flutter/cupertino.dart';
+import '../../core/api/openai_compatible_client.dart';
+import '../../data/api_profile_repository.dart';
+import '../../data/task_execution_repository.dart';
+import 'task_execution_engine.dart';
+import 'task_member_api_invoker.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/task_draft_repository.dart';
@@ -19,7 +24,11 @@ class TaskCenterPage extends StatefulWidget {
 class _TaskCenterPageState extends State<TaskCenterPage> {
   int _filter = 0;
   final _repository = TaskDraftRepository();
+  final _executionRepository = TaskExecutionRepository();
   final List<TaskDraftRecord> _drafts = [];
+  final Set<String> _runningTaskIds = {};
+  final Map<String, TaskExecutionCancellationToken> _cancellationTokens = {};
+  final Map<String, TaskExecutionSnapshot> _taskProgress = {};
   bool _loading = true;
 
   @override
@@ -38,6 +47,107 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskAssignmentPage(draft: draft, repository: _repository)));
     await _loadDrafts();
   }
+
+  Future<void> _runTask(TaskDraftRecord draft) async {
+    if (draft.assignments.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先配置任务角色与成员，再启动执行。')),
+      );
+      return;
+    }
+    final token = TaskExecutionCancellationToken();
+    final apiClient = OpenAICompatibleClient();
+    final invoker = TaskMemberApiInvoker(
+      profiles: ApiProfileRepository(),
+      members: ModelMemberRepository(),
+      client: apiClient,
+    );
+    setState(() {
+      _runningTaskIds.add(draft.id);
+      _cancellationTokens[draft.id] = token;
+      _taskProgress.remove(draft.id);
+    });
+    try {
+      final snapshot = await TaskExecutionEngine().execute(
+        task: draft,
+        availableContext: [
+          TaskContextItem(id: 'task_goal', kind: 'task_goal', content: draft.goal),
+        ],
+        invokeMember: invoker.call,
+        cancellationToken: token,
+        onUpdate: (progress) {
+          if (!mounted) return;
+          setState(() => _taskProgress[draft.id] = progress);
+        },
+      );
+      await _executionRepository.saveSnapshot(snapshot);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(_taskStatusLabel(snapshot.status)),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: snapshot.members.map((member) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(child: Text(member.assignment.memberName, style: const TextStyle(fontWeight: FontWeight.w700))),
+                      Text(_memberStatusLabel(member.status), style: const TextStyle(fontSize: 11, color: _muted)),
+                    ]),
+                    const SizedBox(height: 5),
+                    if (member.output != null)
+                      SelectableText(member.output!, style: const TextStyle(fontSize: 12, height: 1.5))
+                    else if (member.error != null)
+                      Text(member.error!, style: const TextStyle(fontSize: 12, color: Color(0xFFB34A4A))),
+                  ],
+                ),
+              )).toList(),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('关闭'))],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('任务执行失败：$error')),
+        );
+      }
+    } finally {
+      apiClient.close();
+      if (mounted) {
+        setState(() {
+          _runningTaskIds.remove(draft.id);
+          _cancellationTokens.remove(draft.id);
+        });
+      }
+    }
+  }
+
+  void _cancelTask(String taskId) {
+    _cancellationTokens[taskId]?.cancel();
+  }
+
+  String _taskStatusLabel(TaskRunStatus status) => switch (status) {
+    TaskRunStatus.completed => '任务已完成',
+    TaskRunStatus.partial => '任务部分完成',
+    TaskRunStatus.failed => '任务失败',
+    TaskRunStatus.cancelled => '任务已取消',
+    TaskRunStatus.running => '任务执行中',
+  };
+
+  String _memberStatusLabel(TaskMemberRunStatus status) => switch (status) {
+    TaskMemberRunStatus.pending => '等待中',
+    TaskMemberRunStatus.running => '执行中',
+    TaskMemberRunStatus.completed => '已完成',
+    TaskMemberRunStatus.failed => '失败',
+    TaskMemberRunStatus.cancelled => '已取消',
+  };
 
   Future<void> _createDraft() async {
     final draft = await showModalBottomSheet<TaskDraftRecord>(
@@ -96,7 +206,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
         const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
       else if (_drafts.isNotEmpty && (_filter == 0 || _filter == 1))
         SliverPadding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 110), sliver: SliverList(delegate: SliverChildBuilderDelegate(
-          (context, index) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _DraftCard(draft: _drafts[index], onConfigure: () => _openAssignment(_drafts[index]))),
+          (context, index) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _DraftCard(draft: _drafts[index], onConfigure: () => _openAssignment(_drafts[index]), onRun: () => _runTask(_drafts[index]), onCancel: () => _cancelTask(_drafts[index].id), running: _runningTaskIds.contains(_drafts[index].id), progress: _taskProgress[_drafts[index].id])),
           childCount: _drafts.length,
         )))
       else
@@ -425,15 +535,57 @@ class _TaskFilter extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(child: GestureDetector(onTap: onTap, child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 10), decoration: BoxDecoration(color: selected ? const Color(0xFFEAF0FF) : Colors.transparent, borderRadius: BorderRadius.circular(11)), child: Center(child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: selected ? _blue : _muted))))));
 }
 class _DraftCard extends StatelessWidget {
-  const _DraftCard({required this.draft, required this.onConfigure});
+  const _DraftCard({
+    required this.draft,
+    required this.onConfigure,
+    required this.onRun,
+    required this.onCancel,
+    required this.running,
+    this.progress,
+  });
   final TaskDraftRecord draft;
   final VoidCallback onConfigure;
+  final VoidCallback onRun;
+  final VoidCallback onCancel;
+  final bool running;
+  final TaskExecutionSnapshot? progress;
+
   @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _line)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Row(children: [Expanded(child: Text(draft.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _ink))), Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: const Color(0xFFF0F3F8), borderRadius: BorderRadius.circular(8)), child: const Text('草稿', style: TextStyle(fontSize: 10, color: _muted)))]),
-    const SizedBox(height: 8), Text(draft.goal, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.5, color: _muted)),
-    const SizedBox(height: 12), Row(children: [const Icon(CupertinoIcons.arrow_2_circlepath, size: 13, color: _muted), const SizedBox(width: 5), Text(draft.mode, style: const TextStyle(fontSize: 10, color: _muted)), const SizedBox(width: 14), const Icon(CupertinoIcons.person_crop_circle, size: 13, color: _muted), const SizedBox(width: 5), Text('角色：${draft.roles.length} 个', style: const TextStyle(fontSize: 10, color: _muted)), const Spacer(), TextButton(onPressed: onConfigure, child: const Text('配置角色与成员'))]),
-  ]));
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _line)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(draft.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _ink))),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: const Color(0xFFF0F3F8), borderRadius: BorderRadius.circular(8)), child: Text(running ? '执行中' : '草稿', style: const TextStyle(fontSize: 10, color: _muted))),
+      ]),
+      const SizedBox(height: 8),
+      Text(draft.goal, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.5, color: _muted)),
+      const SizedBox(height: 12),
+      Row(children: [
+        const Icon(CupertinoIcons.arrow_2_circlepath, size: 13, color: _muted),
+        const SizedBox(width: 5),
+        Text(draft.mode, style: const TextStyle(fontSize: 10, color: _muted)),
+        const SizedBox(width: 14),
+        const Icon(CupertinoIcons.person_crop_circle, size: 13, color: _muted),
+        const SizedBox(width: 5),
+        Text('成员：${draft.assignments.length} 位', style: const TextStyle(fontSize: 10, color: _muted)),
+      ]),
+      if (progress != null) ...[
+        const SizedBox(height: 8),
+        Text('已完成 ${progress!.completedCount} / ${progress!.members.length} · 失败 ${progress!.failedCount}', style: const TextStyle(fontSize: 11, color: _muted)),
+      ],
+      const SizedBox(height: 8),
+      Row(children: [
+        TextButton(onPressed: onConfigure, child: const Text('配置角色与成员')),
+        const Spacer(),
+        if (running)
+          OutlinedButton(onPressed: onCancel, child: const Text('取消任务'))
+        else
+          FilledButton(onPressed: onRun, style: FilledButton.styleFrom(backgroundColor: _ink), child: const Text('启动任务')),
+      ]),
+    ]),
+  );
 }
 class _Label extends StatelessWidget {
   const _Label(this.value); final String value;
