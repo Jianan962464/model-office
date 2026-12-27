@@ -171,7 +171,7 @@ class AppController extends ChangeNotifier {
           'temperature': member.temperature, 'max_tokens': member.maxTokens,
         },
         credentialRef: member.useOwnCredentials
-            ? 'member:\${member.id}' : 'api:\${member.apiId}',
+            ? 'member:${member.id}' : 'api:${member.apiId}',
         roleName: '执行成员',
         roleDuty: '围绕任务目标独立完成分配工作，并提供可核验的结果。',
         contextScope: '仅使用本任务目标及明确提供的上下文，不得假定可访问其他会话。',
