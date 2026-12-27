@@ -140,6 +140,11 @@ class _TaskComposerState extends State<_TaskComposer> {
   final _customOutput = TextEditingController(text: '结构化报告');
   final _customProhibitions = TextEditingController();
   final _customCollaboration = TextEditingController();
+  final _customResponsibilities = TextEditingController();
+  final _customScope = TextEditingController(text: '仅查看任务目标与共享资料');
+  final _customOutput = TextEditingController(text: '结构化报告');
+  final _customProhibitions = TextEditingController();
+  final _customCollaboration = TextEditingController();
   @override
   void dispose() { _title.dispose(); _goal.dispose(); _customResponsibilities.dispose(); _customScope.dispose(); _customOutput.dispose(); _customProhibitions.dispose(); _customCollaboration.dispose(); super.dispose(); }
   @override
