@@ -36,4 +36,39 @@ void main() {
     final restored = await repository.loadDrafts();
     expect(restored.map((item) => item.id).toList(), ['two']);
   });
+
+  test('task role definitions and member assignments preserve versioned snapshots', () async {
+    const role = TaskRoleDefinition(
+      id: 'risk-review',
+      name: '风险审查',
+      responsibilities: '独立识别失败路径。',
+      contextScope: 'task_and_verified_outputs',
+      outputFormat: '风险清单',
+      prohibitions: '不得替代最终决策。',
+      collaborationRules: '指出与其他角色的冲突。',
+      version: 3,
+    );
+    const assignment = TaskRoleAssignment(
+      memberId: 'member-1',
+      memberName: '审查员',
+      roleId: 'risk-review',
+      roleSnapshot: role,
+    );
+    const draft = TaskDraftRecord(
+      id: 'task-role-snapshot',
+      title: '风险评估',
+      goal: '审查方案。',
+      mode: '并行协作',
+      role: '风险审查',
+      roles: [role],
+      assignments: [assignment],
+    );
+    await TaskDraftRepository().saveDraft(draft);
+
+    final restored = (await TaskDraftRepository().loadDrafts()).single;
+    expect(restored.roles.single.version, 3);
+    expect(restored.assignments.single.memberId, 'member-1');
+    expect(restored.assignments.single.roleSnapshot.prohibitions, '不得替代最终决策。');
+    expect(restored.assignments.single.roleSnapshot.contextScope, 'task_and_verified_outputs');
+  });
 }
