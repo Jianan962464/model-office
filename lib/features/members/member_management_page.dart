@@ -1,25 +1,26 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/api/openai_compatible_client.dart';
+import '../../data/api_profile_repository.dart';
+
 const _ink = Color(0xFF17243A);
 const _muted = Color(0xFF8491A3);
 const _blue = Color(0xFF477DE8);
 const _line = Color(0xFFE9EDF3);
 const _canvas = Color(0xFFF4F6FA);
 
-class ApiProfile {
-  ApiProfile({required this.name, required this.baseUrl, required this.apiKey, required this.vendor});
-  final String name;
-  final String vendor;
-  final String baseUrl;
-  final String apiKey;
-}
-
 class ModelMember {
   ModelMember({required this.name, required this.model, required this.profile});
   final String name;
   final String model;
   final String profile;
+}
+
+class _ApiProfileDraft {
+  const _ApiProfileDraft({required this.profile, required this.apiKey});
+  final ApiProfileConfig profile;
+  final String apiKey;
 }
 
 class MemberManagementPage extends StatefulWidget {
@@ -29,34 +30,62 @@ class MemberManagementPage extends StatefulWidget {
 }
 
 class _MemberManagementPageState extends State<MemberManagementPage> {
+  final _repository = ApiProfileRepository();
   int _section = 0;
-  final List<ApiProfile> _profiles = [];
+  bool _loadingProfiles = true;
+  final List<ApiProfileConfig> _profiles = [];
   final List<ModelMember> _members = [];
 
+  @override
+  void initState() {
+    super.initState();
+    _loadProfiles();
+  }
+
+  Future<void> _loadProfiles() async {
+    final profiles = await _repository.loadProfiles();
+    if (!mounted) return;
+    setState(() {
+      _profiles
+        ..clear()
+        ..addAll(profiles);
+      _loadingProfiles = false;
+    });
+  }
+
   Future<void> _addProfile() async {
-    final result = await showModalBottomSheet<ApiProfile>(
+    final result = await showModalBottomSheet<_ApiProfileDraft>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (_) => const _ApiProfileEditor(),
     );
-    if (result != null && mounted) setState(() => _profiles.add(result));
+    if (result == null || !mounted) return;
+    await _repository.saveProfile(result.profile, result.apiKey);
+    await _loadProfiles();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('API 配置已保存，凭证已安全存储。')));
   }
 
   Future<void> _addMember() async {
     if (_profiles.isEmpty) {
       setState(() => _section = 1);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先添加 API 配置，再创建模型成员。')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先添加并测试 API 配置，再创建模型成员。')));
       return;
     }
     final result = await showModalBottomSheet<ModelMember>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
-      builder: (_) => _MemberEditor(profiles: _profiles),
+      builder: (_) => _MemberEditor(profiles: _profiles, repository: _repository),
     );
     if (result != null && mounted) setState(() => _members.add(result));
   }
 
+  Future<void> _deleteProfile(ApiProfileConfig profile) async {
+    await _repository.deleteProfile(profile.id);
+    await _loadProfiles();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('API 配置及其安全凭证已删除。')));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final action = _section == 1 ? _addProfile : _section == 2 ? _addMember : _addMember;
+    final VoidCallback action = _section == 1 ? _addProfile : _addMember;
     return Scaffold(
       backgroundColor: _canvas,
       appBar: AppBar(
@@ -83,10 +112,12 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             ]),
           ),
           const SizedBox(height: 18),
-          if (_section == 0) ...[
+          if (_loadingProfiles)
+            const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()))
+          else if (_section == 0) ...[
             _SectionTitle(title: '模型成员', trailing: TextButton(onPressed: _addMember, child: const Text('添加成员'))),
             if (_members.isEmpty)
-              const _EmptyPanel(icon: CupertinoIcons.person_2, title: '还没有模型成员', detail: '先添加 API 配置，再创建模型成员。')
+              const _EmptyPanel(icon: CupertinoIcons.person_2, title: '还没有模型成员', detail: '先添加并测试 API 配置，再创建模型成员。')
             else
               ..._members.map((m) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -96,21 +127,21 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             if (_profiles.isEmpty)
               const _EmptyPanel(icon: CupertinoIcons.link, title: '尚未配置 API', detail: '一个 API 配置可以供多个模型成员共享。')
             else
-              ..._profiles.map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _ProfileCard(profile: p))),
+              ..._profiles.map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _ProfileCard(profile: p, onDelete: () => _deleteProfile(p)))),
           ] else if (_section == 1) ...[
             _SectionTitle(title: 'API 配置', trailing: TextButton.icon(onPressed: _addProfile, icon: const Icon(CupertinoIcons.plus, size: 15), label: const Text('添加配置'))),
             const Text('供应商凭证集中管理，创建成员时可直接复用。', style: TextStyle(fontSize: 12, color: _muted)),
             const SizedBox(height: 14),
             if (_profiles.isEmpty)
-              const _EmptyPanel(icon: CupertinoIcons.link, title: '还没有 API 配置', detail: '添加供应商、Base URL 和 API Key，建立共享连接配置。')
+              const _EmptyPanel(icon: CupertinoIcons.link, title: '还没有 API 配置', detail: '添加供应商、Base URL 和 API Key，并先完成连接测试。')
             else
-              ..._profiles.map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _ProfileCard(profile: p))),
+              ..._profiles.map((p) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _ProfileCard(profile: p, onDelete: () => _deleteProfile(p)))),
           ] else ...[
             _SectionTitle(title: '模型成员', trailing: TextButton.icon(onPressed: _addMember, icon: const Icon(CupertinoIcons.plus, size: 15), label: const Text('添加成员'))),
-            const Text('每个成员绑定一个模型，可继承 API 配置，也可在后续设置独立凭证。', style: TextStyle(fontSize: 12, color: _muted)),
+            const Text('成员继承共享 API 凭证；每个成员单独选择模型 ID。', style: TextStyle(fontSize: 12, color: _muted)),
             const SizedBox(height: 14),
             if (_members.isEmpty)
-              const _EmptyPanel(icon: CupertinoIcons.cube_box, title: '还没有模型成员', detail: '选择 API 配置并填写模型 ID，即可创建成员。')
+              const _EmptyPanel(icon: CupertinoIcons.cube_box, title: '还没有模型成员', detail: '选择 API 配置、拉取当前凭证可访问的模型并完成调用测试。')
             else
               ..._members.map((m) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _MemberCard(member: m, onDelete: () => setState(() => _members.remove(m))))),
           ],
@@ -129,98 +160,212 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
   final _name = TextEditingController();
   final _url = TextEditingController();
   final _key = TextEditingController();
+  final _client = OpenAICompatibleClient();
   String _vendor = 'OpenAI 兼容接口';
   bool _showKey = false;
+  bool _testing = false;
+  int? _availableModels;
+  String? _testMessage;
+  bool _testPassed = false;
+
   @override
-  void dispose() { _name.dispose(); _url.dispose(); _key.dispose(); super.dispose(); }
+  void dispose() { _name.dispose(); _url.dispose(); _key.dispose(); _client.close(); super.dispose(); }
+
+  Future<void> _testConnection() async {
+    if (_url.text.trim().isEmpty || _key.text.trim().isEmpty) {
+      setState(() { _testMessage = '请先填写 Base URL 和 API Key。'; _testPassed = false; });
+      return;
+    }
+    setState(() { _testing = true; _testMessage = null; _testPassed = false; });
+    try {
+      final count = await _client.testConnection(baseUrl: _url.text.trim(), apiKey: _key.text.trim());
+      if (!mounted) return;
+      setState(() { _availableModels = count; _testPassed = true; _testMessage = '连接成功，可访问 $count 个模型。'; });
+    } on ApiRequestFailure catch (error) {
+      if (!mounted) return;
+      setState(() { _testPassed = false; _testMessage = error.message; });
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _EditorSheet(
     title: '添加 API 配置',
-    subtitle: '配置供应商连接信息，供多个模型成员共享。',
+    subtitle: '连接测试通过后保存。API Key 将单独存入 Android 安全存储。',
     children: [
       const _FieldLabel('供应商类型'),
       DropdownButtonFormField<String>(
         value: _vendor,
         decoration: _inputDecoration('选择供应商'),
         items: const ['OpenAI 兼容接口', 'OpenAI', 'DeepSeek', '硅基流动', '智谱 AI', '通义千问', '自定义'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-        onChanged: (v) => setState(() => _vendor = v ?? _vendor),
+        onChanged: (v) => setState(() { _vendor = v ?? _vendor; _testPassed = false; _testMessage = null; }),
       ),
       const SizedBox(height: 16),
       const _FieldLabel('配置名称'),
       TextField(controller: _name, keyboardType: TextInputType.text, decoration: _inputDecoration('例如：DeepSeek 主账号')),
       const SizedBox(height: 16),
       const _FieldLabel('Base URL'),
-      TextField(controller: _url, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, decoration: _inputDecoration('https://api.example.com/v1')),
+      TextField(controller: _url, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() { _testPassed = false; _testMessage = null; }), decoration: _inputDecoration('https://api.example.com/v1')),
       const SizedBox(height: 16),
       const _FieldLabel('API Key'),
       TextField(
         controller: _key, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false,
         obscureText: !_showKey,
+        onChanged: (_) => setState(() { _testPassed = false; _testMessage = null; }),
         decoration: _inputDecoration('粘贴 API Key').copyWith(
           suffixIcon: IconButton(onPressed: () => setState(() => _showKey = !_showKey), icon: Icon(_showKey ? CupertinoIcons.eye_slash : CupertinoIcons.eye, color: _muted)),
         ),
       ),
+      const SizedBox(height: 14),
+      SizedBox(width: double.infinity, height: 44, child: OutlinedButton(
+        onPressed: _testing ? null : _testConnection,
+        style: OutlinedButton.styleFrom(foregroundColor: _blue, side: const BorderSide(color: Color(0xFFDCE6FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+        child: _testing ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('测试 API 连接'),
+      )),
+      if (_testMessage != null) ...[
+        const SizedBox(height: 10),
+        _StatusLine(success: _testPassed, text: _testMessage!),
+      ],
       const SizedBox(height: 10),
-      const Text('API Key 使用普通系统键盘输入，支持系统输入法与复制粘贴。', style: TextStyle(fontSize: 11, color: _muted, height: 1.5)),
+      const Text('API Key 使用普通系统键盘输入，支持系统输入法及复制粘贴。连接测试只验证凭证和模型列表接口；模型实际调用在添加成员时单独测试。', style: TextStyle(fontSize: 11, color: _muted, height: 1.5)),
     ],
+    saveLabel: '保存 API 配置',
+    saveEnabled: _testPassed && _name.text.trim().isNotEmpty,
     onSave: () {
-      if (_name.text.trim().isEmpty || _url.text.trim().isEmpty || _key.text.trim().isEmpty) return;
-      Navigator.pop(context, ApiProfile(name: _name.text.trim(), vendor: _vendor, baseUrl: _url.text.trim(), apiKey: _key.text.trim()));
+      final profile = ApiProfileConfig(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        name: _name.text.trim(),
+        vendor: _vendor,
+        baseUrl: _url.text.trim(),
+      );
+      Navigator.pop(context, _ApiProfileDraft(profile: profile, apiKey: _key.text.trim()));
     },
   );
 }
 
 class _MemberEditor extends StatefulWidget {
-  const _MemberEditor({required this.profiles});
-  final List<ApiProfile> profiles;
+  const _MemberEditor({required this.profiles, required this.repository});
+  final List<ApiProfileConfig> profiles;
+  final ApiProfileRepository repository;
   @override
   State<_MemberEditor> createState() => _MemberEditorState();
 }
 class _MemberEditorState extends State<_MemberEditor> {
   final _name = TextEditingController();
   final _model = TextEditingController();
-  late String _profile;
+  final _client = OpenAICompatibleClient();
+  late String _profileId;
+  List<ModelOption> _availableModels = [];
+  bool _loadingModels = false;
+  bool _testingModel = false;
+  bool _modelTestPassed = false;
+  String? _status;
+
+  ApiProfileConfig get _selectedProfile => widget.profiles.firstWhere((p) => p.id == _profileId);
+
   @override
-  void initState() { super.initState(); _profile = widget.profiles.first.name; }
+  void initState() { super.initState(); _profileId = widget.profiles.first.id; }
   @override
-  void dispose() { _name.dispose(); _model.dispose(); super.dispose(); }
+  void dispose() { _name.dispose(); _model.dispose(); _client.close(); super.dispose(); }
+
+  Future<void> _fetchModels() async {
+    setState(() { _loadingModels = true; _status = null; _modelTestPassed = false; });
+    try {
+      final key = await widget.repository.readApiKey(_profileId);
+      if (key == null || key.isEmpty) throw const ApiRequestFailure(code: 'credential_missing', message: '未找到该配置的安全凭证，请重新保存 API 配置。', retryable: false);
+      final models = await _client.fetchModels(baseUrl: _selectedProfile.baseUrl, apiKey: key);
+      if (!mounted) return;
+      setState(() { _availableModels = models; _status = '已从当前 API Key 拉取到 ${models.length} 个可访问模型。'; });
+    } on ApiRequestFailure catch (error) {
+      if (mounted) setState(() { _status = error.message; _availableModels = []; });
+    } finally {
+      if (mounted) setState(() => _loadingModels = false);
+    }
+  }
+
+  Future<void> _testSelectedModel() async {
+    final modelId = _model.text.trim();
+    if (modelId.isEmpty) {
+      setState(() { _status = '请先选择或填写模型 ID。'; _modelTestPassed = false; });
+      return;
+    }
+    setState(() { _testingModel = true; _status = null; _modelTestPassed = false; });
+    try {
+      final key = await widget.repository.readApiKey(_profileId);
+      if (key == null || key.isEmpty) throw const ApiRequestFailure(code: 'credential_missing', message: '未找到该配置的安全凭证，请重新保存 API 配置。', retryable: false);
+      await _client.testModel(baseUrl: _selectedProfile.baseUrl, apiKey: key, modelId: modelId);
+      if (!mounted) return;
+      setState(() { _modelTestPassed = true; _status = '模型调用测试成功，可以保存成员。'; });
+    } on ApiRequestFailure catch (error) {
+      if (mounted) setState(() { _modelTestPassed = false; _status = error.message; });
+    } finally {
+      if (mounted) setState(() => _testingModel = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _EditorSheet(
     title: '添加模型成员',
-    subtitle: '成员与 API 配置分离，一个配置可以被多个成员复用。',
+    subtitle: '成员与 API 配置分离。先拉取可访问模型，再测试所选模型的实际调用。',
     children: [
       const _FieldLabel('成员名称'),
       TextField(controller: _name, keyboardType: TextInputType.text, decoration: _inputDecoration('例如：研究员、代码助手')),
       const SizedBox(height: 16),
       const _FieldLabel('API 配置'),
       DropdownButtonFormField<String>(
-        value: _profile, decoration: _inputDecoration('选择共享配置'),
-        items: widget.profiles.map((p) => DropdownMenuItem(value: p.name, child: Text(p.name))).toList(),
-        onChanged: (v) => setState(() => _profile = v ?? _profile),
+        value: _profileId, decoration: _inputDecoration('选择共享配置'),
+        items: widget.profiles.map((p) => DropdownMenuItem(value: p.id, child: Text(p.name))).toList(),
+        onChanged: (v) => setState(() { _profileId = v ?? _profileId; _availableModels = []; _status = null; _modelTestPassed = false; }),
       ),
+      const SizedBox(height: 14),
+      SizedBox(width: double.infinity, height: 44, child: OutlinedButton.icon(
+        onPressed: _loadingModels ? null : _fetchModels,
+        icon: _loadingModels ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(CupertinoIcons.arrow_down_circle, size: 17),
+        label: const Text('拉取当前 Key 可用模型'),
+        style: OutlinedButton.styleFrom(foregroundColor: _blue, side: const BorderSide(color: Color(0xFFDCE6FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+      )),
+      if (_availableModels.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        const _FieldLabel('可用模型（点击填入）'),
+        Wrap(spacing: 7, runSpacing: 7, children: _availableModels.map((model) => ActionChip(
+          label: Text(model.id, style: const TextStyle(fontSize: 11)),
+          onPressed: () => setState(() { _model.text = model.id; _modelTestPassed = false; _status = null; }),
+          backgroundColor: _model.text == model.id ? const Color(0xFFEAF0FF) : Colors.white,
+          side: BorderSide(color: _model.text == model.id ? _blue : _line),
+        )).toList()),
+      ],
       const SizedBox(height: 16),
-      const _FieldLabel('模型 ID'),
-      TextField(controller: _model, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, decoration: _inputDecoration('例如：deepseek-chat')),
-      const SizedBox(height: 10),
-      const Text('当前为模型成员资料录入界面。在线拉取可用模型、真实连通性测试和保存前模型调用验证将在 API 服务层接入后启用。', style: TextStyle(fontSize: 11, height: 1.55, color: _muted)),
+      const _FieldLabel('模型 ID（也可手动填写）'),
+      TextField(controller: _model, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() { _modelTestPassed = false; _status = null; }), decoration: _inputDecoration('例如：deepseek-chat')),
+      const SizedBox(height: 14),
+      SizedBox(width: double.infinity, height: 44, child: OutlinedButton(
+        onPressed: _testingModel ? null : _testSelectedModel,
+        style: OutlinedButton.styleFrom(foregroundColor: _blue, side: const BorderSide(color: Color(0xFFDCE6FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+        child: _testingModel ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('测试模型实际调用'),
+      )),
+      if (_status != null) ...[
+        const SizedBox(height: 10),
+        _StatusLine(success: _modelTestPassed || _status!.startsWith('已从'), text: _status!),
+      ],
     ],
-    onSave: () {
-      if (_name.text.trim().isEmpty || _model.text.trim().isEmpty) return;
-      Navigator.pop(context, ModelMember(name: _name.text.trim(), model: _model.text.trim(), profile: _profile));
-    },
+    saveLabel: '保存模型成员',
+    saveEnabled: _modelTestPassed && _name.text.trim().isNotEmpty,
+    onSave: () => Navigator.pop(context, ModelMember(name: _name.text.trim(), model: _model.text.trim(), profile: _selectedProfile.name)),
   );
 }
 
 class _EditorSheet extends StatelessWidget {
-  const _EditorSheet({required this.title, required this.subtitle, required this.children, required this.onSave});
-  final String title, subtitle;
+  const _EditorSheet({required this.title, required this.subtitle, required this.children, required this.onSave, this.saveLabel = '保存', this.saveEnabled = true});
+  final String title, subtitle, saveLabel;
   final List<Widget> children;
   final VoidCallback onSave;
+  final bool saveEnabled;
   @override
   Widget build(BuildContext context) => SafeArea(
     top: false,
     child: Container(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .88),
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
       padding: EdgeInsets.fromLTRB(22, 12, 22, MediaQuery.viewInsetsOf(context).bottom + 22),
       decoration: const BoxDecoration(color: _canvas, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -232,34 +377,40 @@ class _EditorSheet extends StatelessWidget {
         const SizedBox(height: 24),
         ...children,
         const SizedBox(height: 24),
-        SizedBox(width: double.infinity, height: 50, child: FilledButton(onPressed: onSave, style: FilledButton.styleFrom(backgroundColor: _ink, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))), child: const Text('保存配置'))),
+        SizedBox(width: double.infinity, height: 50, child: FilledButton(onPressed: saveEnabled ? onSave : null, style: FilledButton.styleFrom(backgroundColor: _ink, disabledBackgroundColor: const Color(0xFFB9C2D0), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))), child: Text(saveLabel))),
       ])),
     ),
   );
 }
 
-class _CountCard extends StatelessWidget {
-  const _CountCard({required this.label, required this.value, required this.icon});
-  final String label, value;
-  final IconData icon;
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.success, required this.text});
+  final bool success; final String text;
   @override
   Widget build(BuildContext context) => Container(
-    height: 82, padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(19), border: Border.all(color: _line)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [Icon(icon, size: 15, color: _muted), const Spacer(), Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: _ink))]),
-      const Spacer(), Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+    padding: const EdgeInsets.all(11),
+    decoration: BoxDecoration(color: success ? const Color(0xFFEAF6EF) : const Color(0xFFFFF1F0), borderRadius: BorderRadius.circular(12)),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(success ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.exclamationmark_circle_fill, size: 15, color: success ? const Color(0xFF2F8A58) : const Color(0xFFC4514A)),
+      const SizedBox(width: 8), Expanded(child: Text(text, style: TextStyle(fontSize: 11, height: 1.45, color: success ? const Color(0xFF276C48) : const Color(0xFF9E3D38)))),
     ]),
   );
+}
+
+class _CountCard extends StatelessWidget {
+  const _CountCard({required this.label, required this.value, required this.icon});
+  final String label, value; final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(height: 82, padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(19), border: Border.all(color: _line)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Row(children: [Icon(icon, size: 15, color: _muted), const Spacer(), Text(value, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: _ink))]),
+    const Spacer(), Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+  ]));
 }
 class _Tab extends StatelessWidget {
   const _Tab({required this.label, required this.selected, required this.onTap});
   final String label; final bool selected; final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Expanded(child: GestureDetector(
-    onTap: onTap,
-    child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 11), decoration: BoxDecoration(color: selected ? const Color(0xFFEAF0FF) : Colors.transparent, borderRadius: BorderRadius.circular(12)), child: Center(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? _blue : _muted))),
-  ));
+  Widget build(BuildContext context) => Expanded(child: GestureDetector(onTap: onTap, child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 11), decoration: BoxDecoration(color: selected ? const Color(0xFFEAF0FF) : Colors.transparent, borderRadius: BorderRadius.circular(12)), child: Center(child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? _blue : _muted))))));
 }
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({required this.title, this.trailing});
@@ -278,10 +429,10 @@ class _EmptyPanel extends StatelessWidget {
   ]));
 }
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.profile});
-  final ApiProfile profile;
+  const _ProfileCard({required this.profile, required this.onDelete});
+  final ApiProfileConfig profile; final VoidCallback onDelete;
   @override
-  Widget build(BuildContext context) => _InfoCard(icon: CupertinoIcons.link, title: profile.name, subtitle: '${profile.vendor} · ${profile.baseUrl}', tag: 'API 配置');
+  Widget build(BuildContext context) => _InfoCard(icon: CupertinoIcons.link, title: profile.name, subtitle: '${profile.vendor} · ${profile.baseUrl}', tag: 'API 配置', onDelete: onDelete);
 }
 class _MemberCard extends StatelessWidget {
   const _MemberCard({required this.member, required this.onDelete});
