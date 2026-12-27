@@ -99,7 +99,7 @@ class PageScaffold extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w750, letterSpacing: -.7, color: ink)),
+            Text(title, style: const TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w700, letterSpacing: -.7, color: ink)),
             if (subtitle != null) ...[const SizedBox(height: 7), Text(subtitle!, style: const TextStyle(fontSize: 13, color: muted))],
           ])),
           if (action != null) action!,
@@ -147,7 +147,7 @@ class HomeView extends StatelessWidget {
           Row(children: [Container(width: 38, height: 38, decoration: BoxDecoration(color: blue.withOpacity(.1), borderRadius: BorderRadius.circular(13)), child: const Icon(CupertinoIcons.sparkles, color: blue)), const SizedBox(width: 11), const Text('MODEL OFFICE', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: muted, fontWeight: FontWeight.w700))]),
           const SizedBox(height: 20),
           const Text('把复杂问题，
-交给一组模型。', style: TextStyle(fontSize: 27, height: 1.28, fontWeight: FontWeight.w750, letterSpacing: -.7, color: ink)),
+交给一组模型。', style: TextStyle(fontSize: 27, height: 1.28, fontWeight: FontWeight.w700, letterSpacing: -.7, color: ink)),
           const SizedBox(height: 10),
           const Text('从一次对话开始，逐步形成可追踪的协作流程。', style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
           const SizedBox(height: 20),
@@ -200,7 +200,7 @@ class _QuickRow extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
     leading: Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFFF0F4FA), borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 18, color: ink)),
-    title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w650, color: ink)),
+    title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
     subtitle: Text(detail, style: const TextStyle(fontSize: 11, color: muted)),
     trailing: const Icon(CupertinoIcons.chevron_right, size: 15, color: muted),
   );
@@ -308,7 +308,7 @@ class _SettingsTile extends StatelessWidget {
   final String title, subtitle;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7), leading: Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFFEAF1FF), borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 19, color: blue)), title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w650, color: ink)), subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: muted)), trailing: const Icon(CupertinoIcons.chevron_right, size: 15, color: muted), onTap: onTap);
+  Widget build(BuildContext context) => ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7), leading: Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFFEAF1FF), borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 19, color: blue)), title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)), subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: muted)), trailing: const Icon(CupertinoIcons.chevron_right, size: 15, color: muted), onTap: onTap);
 }
 
 class MemberManagementView extends StatefulWidget {
@@ -344,7 +344,7 @@ class _MemberTab extends StatelessWidget {
   final bool active;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Expanded(child: GestureDetector(onTap: onTap, child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 11), decoration: BoxDecoration(color: active ? blue.withOpacity(.1) : Colors.transparent, borderRadius: BorderRadius.circular(13)), child: Center(child: Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w650, color: active ? blue : muted))))));
+  Widget build(BuildContext context) => Expanded(child: GestureDetector(onTap: onTap, child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 11), decoration: BoxDecoration(color: active ? blue.withOpacity(.1) : Colors.transparent, borderRadius: BorderRadius.circular(13)), child: Center(child: Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? blue : muted))))));
 }
 
 class _ManagementPlaceholder extends StatelessWidget {
