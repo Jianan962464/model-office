@@ -179,16 +179,6 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
         ]),
       )),
       SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Row(children: [
-          Expanded(child: _OverviewCard(value: _drafts.length.toString(), label: '任务草稿', icon: CupertinoIcons.doc_text)),
-          const SizedBox(width: 10),
-          const Expanded(child: _OverviewCard(value: '—', label: '执行中', icon: CupertinoIcons.arrow_2_circlepath)),
-          const SizedBox(width: 10),
-          const Expanded(child: _OverviewCard(value: '—', label: '已完成', icon: CupertinoIcons.checkmark_circle)),
-        ]),
-      )),
-      SliverToBoxAdapter(child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
         child: Container(
           padding: const EdgeInsets.all(5),
