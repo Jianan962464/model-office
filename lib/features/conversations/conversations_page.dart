@@ -105,34 +105,40 @@ class _ConversationsPageState extends State<ConversationsPage> {
 
   void _showCreateMenu() {
     showModalBottomSheet<void>(
-      context: context, backgroundColor: Colors.transparent,
-      builder: (sheetContext) => SafeArea(child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-        decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('开始新的会话', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ink)),
-          const SizedBox(height: 7),
-          const Text('单聊由模型成员入口自动进入；群聊可以在这里创建。', style: TextStyle(fontSize: 12, color: _muted)),
-          const SizedBox(height: 18),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const _ActionIcon(icon: CupertinoIcons.person, color: _blue),
-            title: const Text('模型成员单聊', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _ink)),
-            subtitle: const Text('每位成员对应唯一持续会话', style: TextStyle(fontSize: 11, color: _muted)),
-            onTap: () { Navigator.pop(sheetContext); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先在「设置 → 成员管理」添加模型成员。'))); },
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const _ActionIcon(icon: CupertinoIcons.person_3, color: _blue),
-            title: const Text('创建群聊', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _ink)),
-            subtitle: const Text('邀请多个模型成员共同讨论', style: TextStyle(fontSize: 11, color: _muted)),
-            onTap: () { Navigator.pop(sheetContext); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先添加模型成员，群聊创建流程随后接入。'))); },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('开始新的会话', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ink)),
+              const SizedBox(height: 7),
+              const Text(
+                '单聊不需要重复创建：从成员管理进入对应成员的持续会话。这里用于发起群聊。',
+                style: TextStyle(fontSize: 12, height: 1.55, color: _muted),
+              ),
+              const SizedBox(height: 18),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const _ActionIcon(icon: CupertinoIcons.person_3, color: _blue),
+                title: const Text('创建群聊', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _ink)),
+                subtitle: const Text('群聊创建流程将在后续阶段接入', style: TextStyle(fontSize: 11, color: _muted)),
+                trailing: const Text('即将开放', style: TextStyle(fontSize: 10, color: _muted)),
+                onTap: null,
+              ),
+            ],
           ),
-        ]),
-      )),
+        ),
+      ),
     );
   }
-}
 
 class _FilterTab extends StatelessWidget {
   const _FilterTab({required this.label, required this.selected, required this.onTap});
