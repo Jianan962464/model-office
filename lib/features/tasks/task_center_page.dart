@@ -256,7 +256,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
   Future<void> _addCustomRole() async {
     final name = TextEditingController();
     final responsibilities = TextEditingController();
-    final scope = TextEditingController(text: '仅查看任务目标与共享资料');
+    String scope = 'task_and_shared_sources';
     final output = TextEditingController(text: '结构化报告');
     final prohibitions = TextEditingController();
     final collaboration = TextEditingController();
@@ -267,7 +267,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: '角色名称')),
           TextField(controller: responsibilities, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: '职责')),
-          TextField(controller: scope, decoration: const InputDecoration(labelText: '上下文范围')),
+          DropdownButtonFormField<String>(initialValue: scope, decoration: const InputDecoration(labelText: '上下文范围'), items: TaskContextResolver.scopes.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(), onChanged: (value) => scope = value ?? scope),
           TextField(controller: output, decoration: const InputDecoration(labelText: '产出格式')),
           TextField(controller: prohibitions, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: '禁止事项')),
           TextField(controller: collaboration, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: '协作规则')),
@@ -280,7 +280,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
               id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
               name: name.text.trim(),
               responsibilities: responsibilities.text.trim(),
-              contextScope: scope.text.trim(),
+              contextScope: scope,
               outputFormat: output.text.trim(),
               prohibitions: prohibitions.text.trim(),
               collaborationRules: collaboration.text.trim(),
@@ -289,7 +289,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
         ],
       ),
     );
-    name.dispose(); responsibilities.dispose(); scope.dispose(); output.dispose(); prohibitions.dispose(); collaboration.dispose();
+    name.dispose(); responsibilities.dispose(); output.dispose(); prohibitions.dispose(); collaboration.dispose();
     if (result != null && mounted) setState(() => _roles.add(result));
   }
 
