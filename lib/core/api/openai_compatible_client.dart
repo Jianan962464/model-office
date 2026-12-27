@@ -59,26 +59,78 @@ class OpenAICompatibleClient {
     required String apiKey,
     required String modelId,
   }) async {
+    await chatCompletion(
+      baseUrl: baseUrl,
+      apiKey: apiKey,
+      modelId: modelId,
+      messages: const [
+        {'role': 'user', 'content': 'Reply with OK.'},
+      ],
+      maxTokens: 8,
+      temperature: 0,
+    );
+  }
+
+  Future<String> chatCompletion({
+    required String baseUrl,
+    required String apiKey,
+    required String modelId,
+    required List<Map<String, String>> messages,
+    int? maxTokens,
+    double? temperature,
+  }) async {
     if (modelId.trim().isEmpty) {
       throw const ApiRequestFailure(code: 'model_required', message: '请先选择模型。', retryable: false);
     }
-    final uri = _endpoint(baseUrl, 'chat/completions');
+    if (messages.isEmpty) {
+      throw const ApiRequestFailure(code: 'messages_required', message: '至少需要一条对话消息。', retryable: false);
+    }
+    final payload = <String, Object?>{
+      'model': modelId.trim(),
+      'messages': messages,
+      if (maxTokens != null) 'max_tokens': maxTokens,
+      if (temperature != null) 'temperature': temperature,
+    };
     final response = await _send(
       () => _client.post(
-        uri,
+        _endpoint(baseUrl, 'chat/completions'),
         headers: _headers(apiKey),
-        body: jsonEncode({
-          'model': modelId.trim(),
-          'messages': [
-            {'role': 'user', 'content': 'Reply with OK.'}
-          ],
-          'max_tokens': 8,
-          'temperature': 0,
-        }),
+        body: jsonEncode(payload),
       ).timeout(timeout),
       apiKey,
     );
-    _decode(response.body, response.statusCode, apiKey);
+    final body = _decode(response.body, response.statusCode, apiKey);
+    final choices = body['choices'];
+    if (choices is! List || choices.isEmpty || choices.first is! Map) {
+      throw const ApiRequestFailure(
+        code: 'empty_completion',
+        message: '模型请求成功，但供应商没有返回有效的回答内容。',
+        retryable: false,
+      );
+    }
+    final message = (choices.first as Map)['message'];
+    if (message is! Map) {
+      throw const ApiRequestFailure(
+        code: 'invalid_completion',
+        message: '模型返回格式不正确，未找到回答消息。',
+        retryable: false,
+      );
+    }
+    final content = message['content'];
+    if (content is String && content.trim().isNotEmpty) return content.trim();
+    if (content is List) {
+      final text = content
+          .whereType<Map>()
+          .where((part) => part['type'] == 'text' && part['text'] is String)
+          .map((part) => part['text'] as String)
+          .join();
+      if (text.trim().isNotEmpty) return text.trim();
+    }
+    throw const ApiRequestFailure(
+      code: 'empty_completion',
+      message: '模型没有返回文本内容。',
+      retryable: false,
+    );
   }
 
   Future<http.Response> _send(Future<http.Response> Function() request, String apiKey) async {
