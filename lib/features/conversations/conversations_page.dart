@@ -27,7 +27,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     backgroundColor: _canvas,
     body: SafeArea(bottom: false, child: CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 22, 18, 20),
+        padding: const EdgeInsets.fromLTRB(22, 24, 18, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('会话', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7, color: _ink)),
@@ -40,8 +40,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
       SliverToBoxAdapter(child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: _line)),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17), border: Border.all(color: _line)),
           child: Row(children: [
             const Icon(CupertinoIcons.search, size: 17, color: _muted),
             const SizedBox(width: 10),
@@ -58,7 +58,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
         child: Container(
           padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: _line)),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _line)),
           child: Row(children: [
             _FilterTab(label: '全部', selected: _kind == ConversationKind.all, onTap: () => setState(() => _kind = ConversationKind.all)),
             _FilterTab(label: '单聊', selected: _kind == ConversationKind.single, onTap: () => setState(() => _kind = ConversationKind.single)),
@@ -74,13 +74,13 @@ class _ConversationsPageState extends State<ConversationsPage> {
         ]),
       )),
       SliverFillRemaining(hasScrollBody: false, child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 38),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: _line)),
+          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 42),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(26), border: Border.all(color: _line), boxShadow: const [BoxShadow(color: Color(0x070D2848), blurRadius: 20, offset: Offset(0, 6))]),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Container(width: 62, height: 62, decoration: BoxDecoration(color: const Color(0xFFEAF0FF), borderRadius: BorderRadius.circular(20)), child: const Icon(CupertinoIcons.chat_bubble_2, size: 27, color: _blue)),
+            Container(width: 66, height: 66, decoration: BoxDecoration(color: const Color(0xFFEAF0FF), borderRadius: BorderRadius.circular(22)), child: const Icon(CupertinoIcons.chat_bubble_2, size: 27, color: _blue)),
             const SizedBox(height: 17),
             Text(_search.text.isNotEmpty ? '没有找到匹配会话' : _kind == ConversationKind.single ? '还没有单聊' : _kind == ConversationKind.group ? '还没有群聊' : '还没有会话', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
             const SizedBox(height: 7),
