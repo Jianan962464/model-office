@@ -146,8 +146,7 @@ class HomeView extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [Container(width: 38, height: 38, decoration: BoxDecoration(color: blue.withOpacity(.1), borderRadius: BorderRadius.circular(13)), child: const Icon(CupertinoIcons.sparkles, color: blue)), const SizedBox(width: 11), const Text('MODEL OFFICE', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: muted, fontWeight: FontWeight.w700))]),
           const SizedBox(height: 20),
-          const Text('把复杂问题，
-交给一组模型。', style: TextStyle(fontSize: 27, height: 1.28, fontWeight: FontWeight.w700, letterSpacing: -.7, color: ink)),
+          const Text('把复杂问题，\\n交给一组模型。', style: TextStyle(fontSize: 27, height: 1.28, fontWeight: FontWeight.w700, letterSpacing: -.7, color: ink)),
           const SizedBox(height: 10),
           const Text('从一次对话开始，逐步形成可追踪的协作流程。', style: TextStyle(color: muted, fontSize: 13, height: 1.6)),
           const SizedBox(height: 20),
