@@ -58,10 +58,9 @@ void main() {
   });
 
   test('chatCompletion returns model text and rejects empty responses', () async {
+    http.Request? capturedRequest;
     final client = OpenAICompatibleClient(client: MockClient((request) async {
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      expect(body['model'], 'research-model');
-      expect(body['messages'], [{'role': 'user', 'content': '请分析这份材料'}]);
+      capturedRequest = request;
       return http.Response(jsonEncode({
         'choices': [
           {'message': {'content': '  已完成分析。  '}}
@@ -80,6 +79,16 @@ void main() {
       temperature: 0.2,
     );
     expect(answer, '已完成分析。');
+    expect(capturedRequest, isNotNull);
+    expect(capturedRequest!.method, 'POST');
+    expect(capturedRequest!.url.path, '/v1/chat/completions');
+    final payload = jsonDecode(capturedRequest!.body) as Map<String, dynamic>;
+    expect(payload['model'], 'research-model');
+    expect(payload['messages'], hasLength(1));
+    expect(payload['messages'][0]['role'], 'user');
+    expect(payload['messages'][0]['content'], '请分析这份材料');
+    expect(payload['max_tokens'], 1200);
+    expect(payload['temperature'], 0.2);
     client.close();
 
     final emptyClient = OpenAICompatibleClient(client: MockClient((request) async {
