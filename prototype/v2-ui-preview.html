@@ -28,10 +28,11 @@ main{flex:1;overflow:auto;padding:8px 20px 104px;scrollbar-width:none}main::-web
 @media(min-width:521px){body{padding:20px}.preview{padding:0}.device{height:min(900px,calc(100dvh - 40px))}}
 
 .chat-detail{display:flex;flex-direction:column;min-height:420px}.chat-messages{display:flex;flex-direction:column;gap:12px;padding:8px 0 18px}.bubble{max-width:86%;padding:12px 14px;border-radius:16px;background:var(--bg);border:1px solid var(--line);font-size:12px}.bubble.user{align-self:flex-end;background:var(--primary-soft);border-color:transparent}.bubble-meta{font-size:10px;color:var(--muted);margin-bottom:5px}.composer{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}.composer input{min-width:0;flex:1;height:46px;border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:0 12px;color:var(--text);font:inherit}.composer button{width:46px;border-radius:14px;background:var(--primary);color:white}.clickable{cursor:pointer}.clickable:active{opacity:.72}
+.member-tabs{display:flex;gap:8px;margin:14px 0}.member-tab{padding:10px;border-radius:12px;background:var(--surface);color:var(--muted)}.member-tab.active{background:var(--primary-soft);color:var(--primary)}
 </style></head>
 <body><div class="preview"><div class="device" id="app" data-theme="light">
 <div class="status"><span>9:41</span><span>● ● ●　▰</span></div>
-<header class="topbar"><div class="brand"><div class="logo">M</div><div><div class="brand-name">Model Office</div><div class="brand-sub">AI WORKSPACE</div></div></div><div class="top-actions"><button class="icon-btn" aria-label="成员管理" onclick="openMembers()">♙</button><button class="icon-btn" aria-label="切换主题" onclick="toggleTheme()">◐</button></div></header>
+<header class="topbar"><div class="brand"><div class="logo">M</div><div><div class="brand-name">Model Office</div><div class="brand-sub">AI WORKSPACE</div></div></div><div class="top-actions"><button class="icon-btn" aria-label="成员管理" onclick="openMembers()">♙</button><button class="icon-btn" aria-label="设置" onclick="go('settings')">⚙</button><button class="icon-btn" aria-label="切换主题" onclick="toggleTheme()">◐</button></div></header>
 <main id="main"></main>
 <nav class="bottom-nav" id="nav">
 <button class="nav-item active" data-page="home" onclick="go('home')"><span class="nav-icon">⌂</span><span>工作台</span></button>
@@ -79,5 +80,10 @@ function toast(msg){let el=document.createElement('div');el.textContent=msg;el.s
 const vv=window.visualViewport;
 function syncKeyboard(){const active=document.activeElement;const focused=active&&(active.tagName==='INPUT'||active.tagName==='TEXTAREA');const keyboardOpen=focused&&vv&&window.innerHeight-vv.height>140;document.getElementById('nav').style.display=keyboardOpen?'none':'grid'}
 document.addEventListener('focusin',()=>setTimeout(syncKeyboard,80));document.addEventListener('focusout',()=>setTimeout(syncKeyboard,180));if(vv){vv.addEventListener('resize',syncKeyboard);vv.addEventListener('scroll',syncKeyboard)}
+function openMembers(){go('members')}
+function memberPage(){return head('WORKSPACE','成员管理','统一管理模型成员、API 配置与模型。')+'<div class="member-tabs"><button class="member-tab active">全部成员</button><button class="member-tab" onclick="memberSection(\'api\')">API 配置</button><button class="member-tab" onclick="memberSection(\'models\')">模型管理</button></div><section class="card list">'+members.map(m=>row(m.name.slice(0,1),m.name,m.provider,'<span class="status-pill">'+m.tag+'</span>')).join('')+'</section><div style="height:12px"></div><button class="primary-btn full" onclick="addMember()">＋ 添加模型成员</button><div style="height:8px"></div><button class="secondary-btn full" onclick="addApi()">管理 API 配置</button>'}
+function settings(){return head('PREFERENCES','设置','管理工作空间偏好与应用行为。')+'<section class="card list">'+row('♙','成员管理','管理模型成员与 API 配置','<button class="text-action" onclick="go(\'members\')">打开</button>')+row('◐','外观主题','切换浅色与深色主题','<button class="text-action" onclick="toggleTheme()">切换</button>')+row('⌨','输入与键盘','使用系统输入法，支持正常复制粘贴','')+'</section>'}
+function render(){main.innerHTML=({home,chats,tasks,archive,members:memberPage,settings})[page]();document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.getElementById('nav').style.display=['home','chats','tasks','archive'].includes(page)?'grid':'none';main.scrollTop=0}
+function go(p){page=p;render();closeSheet()}
 render();
 </script></body></html>
