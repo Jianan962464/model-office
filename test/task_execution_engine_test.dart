@@ -1,0 +1,123 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:model_office/data/task_draft_repository.dart';
+import 'package:model_office/features/tasks/task_context_resolver.dart';
+import 'package:model_office/features/tasks/task_execution_engine.dart';
+
+void main() {
+  TaskRoleDefinition role({
+    String scope = 'task_and_shared_sources',
+    String name = '研究分析',
+  }) => TaskRoleDefinition(
+    id: 'role_1',
+    name: name,
+    responsibilities: '分析证据并形成结论',
+    contextScope: scope,
+    outputFormat: '结论、证据、未知项',
+    prohibitions: '不得编造数据',
+    collaborationRules: '标记待核查假设',
+  );
+
+  TaskDraftRecord task({
+    String mode = '顺序执行',
+    List<TaskRoleAssignment>? assignments,
+  }) => TaskDraftRecord(
+    id: 'task_1',
+    title: '市场研究',
+    goal: '分析市场规模与竞争格局',
+    mode: mode,
+    role: '研究分析',
+    assignments: assignments ?? [
+      TaskRoleAssignment(
+        memberId: 'member_1',
+        memberName: '研究员',
+        roleId: 'role_1',
+        roleSnapshot: role(),
+      ),
+    ],
+  );
+
+  final context = [
+    const TaskContextItem(id: 'goal', kind: 'task_goal', content: '分析市场'),
+    const TaskContextItem(id: 'source', kind: 'shared_source', content: '公开年报材料'),
+    const TaskContextItem(id: 'claim', kind: 'peer_claim', content: '成员未经核查的主张'),
+    const TaskContextItem(id: 'verified', kind: 'verified_output', content: '已核查数据'),
+  ];
+
+  test('execution injects the frozen role and only permitted context', () async {
+    final engine = TaskExecutionEngine();
+    String? capturedPrompt;
+    final result = await engine.execute(
+      task: task(),
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: ({required assignment, required prompt, required cancellationToken}) async {
+        capturedPrompt = prompt;
+        return '研究结论';
+      },
+    );
+
+    expect(result.status, TaskRunStatus.completed);
+    expect(result.members.single.status, TaskMemberRunStatus.completed);
+    expect(result.members.single.output, '研究结论');
+    expect(capturedPrompt, contains('分析证据并形成结论'));
+    expect(capturedPrompt, contains('公开年报材料'));
+    expect(capturedPrompt, isNot(contains('成员未经核查的主张')));
+    expect(capturedPrompt, isNot(contains('已核查数据')));
+    expect(capturedPrompt, contains('不得编造数据'));
+  });
+
+  test('sequential execution waits for each member before starting the next', () async {
+    final order = <String>[];
+    final assignments = [
+      TaskRoleAssignment(memberId: 'm1', memberName: '一号', roleId: 'role_1', roleSnapshot: role()),
+      TaskRoleAssignment(memberId: 'm2', memberName: '二号', roleId: 'role_1', roleSnapshot: role(name: '事实核查')),
+    ];
+    final result = await TaskExecutionEngine().execute(
+      task: task(assignments: assignments),
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: ({required assignment, required prompt, required cancellationToken}) async {
+        order.add('start-${assignment.memberId}');
+        order.add('end-${assignment.memberId}');
+        return assignment.memberName;
+      },
+    );
+
+    expect(order, ['start-m1', 'end-m1', 'start-m2', 'end-m2']);
+    expect(result.completedCount, 2);
+    expect(result.status, TaskRunStatus.completed);
+  });
+
+  test('one failed member never makes the entire task look completed', () async {
+    final assignments = [
+      TaskRoleAssignment(memberId: 'm1', memberName: '成功成员', roleId: 'role_1', roleSnapshot: role()),
+      TaskRoleAssignment(memberId: 'm2', memberName: '失败成员', roleId: 'role_1', roleSnapshot: role()),
+    ];
+    final result = await TaskExecutionEngine().execute(
+      task: task(mode: '并行协作', assignments: assignments),
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: ({required assignment, required prompt, required cancellationToken}) async {
+        if (assignment.memberId == 'm2') throw Exception('provider unavailable');
+        return '完成';
+      },
+    );
+
+    expect(result.members.where((item) => item.status == TaskMemberRunStatus.completed), hasLength(1));
+    expect(result.members.where((item) => item.status == TaskMemberRunStatus.failed), hasLength(1));
+    expect(result.status, TaskRunStatus.partial);
+    expect(result.status, isNot(TaskRunStatus.completed));
+  });
+
+  test('empty assignments produce a failed task, not a false success', () async {
+    final result = await TaskExecutionEngine().execute(
+      task: task(assignments: []),
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: ({required assignment, required prompt, required cancellationToken}) async => 'unexpected',
+    );
+
+    expect(result.status, TaskRunStatus.failed);
+    expect(result.members, isEmpty);
+  });
+}
