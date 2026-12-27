@@ -60,4 +60,44 @@ void main() {
     expect(restored.members.last.error, '服务不可用');
     expect(restored.members.last.status, TaskMemberRunStatus.failed);
   });
+
+  test('concurrent progress writes keep the latest snapshot', () async {
+    const role = TaskRoleDefinition(
+      id: 'review',
+      name: '风险审查',
+      responsibilities: '识别风险',
+      contextScope: 'task_only',
+      outputFormat: '风险表',
+      prohibitions: '',
+      collaborationRules: '',
+    );
+    const assignment = TaskRoleAssignment(
+      memberId: 'member-1',
+      memberName: '审查员',
+      roleId: 'review',
+      roleSnapshot: role,
+    );
+    TaskExecutionSnapshot snapshot(TaskRunStatus status, TaskMemberRunStatus memberStatus) =>
+        TaskExecutionSnapshot(
+          taskId: 'task-queue',
+          status: status,
+          members: [
+            TaskMemberRunResult(
+              assignment: assignment,
+              status: memberStatus,
+              output: memberStatus == TaskMemberRunStatus.completed ? '最终结果' : null,
+            ),
+          ],
+        );
+
+    final repository = TaskExecutionRepository();
+    await Future.wait([
+      repository.saveSnapshot(snapshot(TaskRunStatus.running, TaskMemberRunStatus.running)),
+      repository.saveSnapshot(snapshot(TaskRunStatus.completed, TaskMemberRunStatus.completed)),
+    ]);
+
+    final restored = await repository.loadSnapshot('task-queue');
+    expect(restored?.status, TaskRunStatus.completed);
+    expect(restored?.members.single.output, '最终结果');
+  });
 }
