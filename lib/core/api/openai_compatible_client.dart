@@ -1,0 +1,175 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+class ModelOption {
+  const ModelOption({required this.id});
+  final String id;
+}
+
+class ApiRequestFailure implements Exception {
+  const ApiRequestFailure({required this.code, required this.message, required this.retryable});
+  final String code;
+  final String message;
+  final bool retryable;
+
+  @override
+  String toString() => message;
+}
+
+class OpenAICompatibleClient {
+  OpenAICompatibleClient({http.Client? client, this.timeout = const Duration(seconds: 25)})
+      : _client = client ?? http.Client();
+
+  final http.Client _client;
+  final Duration timeout;
+
+  Future<int> testConnection({required String baseUrl, required String apiKey}) async {
+    final models = await fetchModels(baseUrl: baseUrl, apiKey: apiKey);
+    return models.length;
+  }
+
+  Future<List<ModelOption>> fetchModels({required String baseUrl, required String apiKey}) async {
+    final uri = _endpoint(baseUrl, 'models');
+    final response = await _send(
+      () => _client.get(uri, headers: _headers(apiKey)).timeout(timeout),
+      apiKey,
+    );
+    final body = _decode(response.body, response.statusCode, apiKey);
+    final data = body['data'];
+    if (data is! List) {
+      throw const ApiRequestFailure(code: 'invalid_response', message: '供应商返回的数据格式不正确，未找到模型列表。', retryable: false);
+    }
+    final unique = <String>{};
+    final models = <ModelOption>[];
+    for (final item in data) {
+      if (item is! Map) continue;
+      final id = item['id'];
+      if (id is String && id.trim().isNotEmpty && unique.add(id.trim())) {
+        models.add(ModelOption(id: id.trim()));
+      }
+    }
+    models.sort((a, b) => a.id.toLowerCase().compareTo(b.id.toLowerCase()));
+    return models;
+  }
+
+  Future<void> testModel({
+    required String baseUrl,
+    required String apiKey,
+    required String modelId,
+  }) async {
+    if (modelId.trim().isEmpty) {
+      throw const ApiRequestFailure(code: 'model_required', message: '请先选择模型。', retryable: false);
+    }
+    final uri = _endpoint(baseUrl, 'chat/completions');
+    final response = await _send(
+      () => _client.post(
+        uri,
+        headers: _headers(apiKey),
+        body: jsonEncode({
+          'model': modelId.trim(),
+          'messages': [
+            {'role': 'user', 'content': 'Reply with OK.'}
+          ],
+          'max_tokens': 8,
+          'temperature': 0,
+        }),
+      ).timeout(timeout),
+      apiKey,
+    );
+    _decode(response.body, response.statusCode, apiKey);
+  }
+
+  Future<http.Response> _send(Future<http.Response> Function() request, String apiKey) async {
+    try {
+      final response = await request();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        _throwHttpFailure(response, apiKey);
+      }
+      return response;
+    } on TimeoutException {
+      throw const ApiRequestFailure(code: 'timeout', message: '连接超时，请检查网络或稍后重试。', retryable: true);
+    } on ApiRequestFailure {
+      rethrow;
+    } catch (_) {
+      throw const ApiRequestFailure(code: 'network_error', message: '网络连接失败，请检查 Base URL 与网络状态。', retryable: true);
+    }
+  }
+
+  Map<String, dynamic> _decode(String raw, int statusCode, String apiKey) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      throw ApiRequestFailure(
+        code: 'invalid_json',
+        message: '供应商返回了无法识别的数据（HTTP $statusCode）。',
+        retryable: statusCode >= 500,
+      );
+    }
+    if (decoded is! Map) {
+      throw const ApiRequestFailure(code: 'invalid_response', message: '供应商返回的数据格式不正确。', retryable: false);
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Never _throwHttpFailure(http.Response response, String apiKey) {
+    final status = response.statusCode;
+    final body = _safeErrorMessage(response.body, apiKey);
+    final code = status == 401 || status == 403
+        ? 'authentication_failed'
+        : status == 404
+            ? 'endpoint_not_found'
+            : status == 429
+                ? 'rate_limited'
+                : status >= 500
+                    ? 'provider_error'
+                    : 'request_rejected';
+    final message = status == 401 || status == 403
+        ? 'API Key 无效或没有访问权限，请检查凭证。'
+        : status == 404
+            ? '接口地址不存在，请检查 Base URL。'
+            : status == 429
+                ? '请求过于频繁或额度受限，请稍后重试。'
+                : status >= 500
+                    ? '供应商服务暂时异常，请稍后重试。'
+                    : body.isEmpty
+                        ? '供应商拒绝了请求（HTTP $status）。'
+                        : '请求失败（HTTP $status）：$body';
+    throw ApiRequestFailure(code: code, message: message, retryable: status == 429 || status >= 500);
+  }
+
+  String _safeErrorMessage(String raw, String apiKey) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final error = decoded['error'];
+        if (error is Map && error['message'] is String) {
+          return (error['message'] as String).replaceAll(apiKey, '[已隐藏]').trim();
+        }
+        if (error is String) return error.replaceAll(apiKey, '[已隐藏]').trim();
+      }
+    } catch (_) {
+      return '';
+    }
+    return '';
+  }
+
+  Uri _endpoint(String baseUrl, String endpoint) {
+    final parsed = Uri.tryParse(baseUrl.trim());
+    if (parsed == null || (parsed.scheme != 'https' && parsed.scheme != 'http') || parsed.host.isEmpty) {
+      throw const ApiRequestFailure(code: 'invalid_base_url', message: 'Base URL 格式无效，请填写完整的 http(s) 地址。', retryable: false);
+    }
+    final path = parsed.path.replaceFirst(RegExp(r'/+$'), '');
+    return parsed.replace(path: '$path/$endpoint', query: null, fragment: null);
+  }
+
+  Map<String, String> _headers(String apiKey) => {
+    'Authorization': 'Bearer ${apiKey.trim()}',
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+  };
+
+  void close() => _client.close();
+}
