@@ -1,3 +1,4 @@
+import 'features/members/member_management_page.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -291,7 +292,7 @@ class SettingsView extends StatelessWidget {
     appBar: AppBar(title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w700))),
     body: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 30), children: [
       Surface(padding: EdgeInsets.zero, child: Column(children: [
-        _SettingsTile(icon: CupertinoIcons.person_2, title: '成员管理', subtitle: '管理成员、API 配置与模型', onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const MemberManagementView()))),
+        _SettingsTile(icon: CupertinoIcons.person_2, title: '成员管理', subtitle: '管理成员、API 配置与模型', onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const MemberManagementPage()))),
         const Divider(height: 1, indent: 62, color: line),
         const _SettingsTile(icon: CupertinoIcons.paintbrush, title: '外观', subtitle: '浅色、深色与显示偏好'),
         const Divider(height: 1, indent: 62, color: line),
