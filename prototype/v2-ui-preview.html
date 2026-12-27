@@ -81,7 +81,20 @@ const vv=window.visualViewport;
 function syncKeyboard(){const active=document.activeElement;const focused=active&&(active.tagName==='INPUT'||active.tagName==='TEXTAREA');const keyboardOpen=focused&&vv&&window.innerHeight-vv.height>140;document.getElementById('nav').style.display=keyboardOpen?'none':'grid'}
 document.addEventListener('focusin',()=>setTimeout(syncKeyboard,80));document.addEventListener('focusout',()=>setTimeout(syncKeyboard,180));if(vv){vv.addEventListener('resize',syncKeyboard);vv.addEventListener('scroll',syncKeyboard)}
 function openMembers(){go('members')}
-function memberPage(){return head('WORKSPACE','成员管理','统一管理模型成员、API 配置与模型。')+'<div class="member-tabs"><button class="member-tab active">全部成员</button><button class="member-tab" onclick="memberSection(\'api\')">API 配置</button><button class="member-tab" onclick="memberSection(\'models\')">模型管理</button></div><section class="card list">'+members.map(m=>row(m.name.slice(0,1),m.name,m.provider,'<span class="status-pill">'+m.tag+'</span>')).join('')+'</section><div style="height:12px"></div><button class="primary-btn full" onclick="addMember()">＋ 添加模型成员</button><div style="height:8px"></div><button class="secondary-btn full" onclick="addApi()">管理 API 配置</button>'}
+
+let memberTab='all';
+function memberPage(){
+ const tabs=[['all','全部成员'],['api','API 配置'],['models','模型管理']];
+ let content='';
+ if(memberTab==='all'){
+  content='<div class="metrics"><div class="metric"><div class="metric-num">03</div><div class="metric-label">全部成员</div></div><div class="metric"><div class="metric-num">03</div><div class="metric-label">已启用成员</div></div><div class="metric"><div class="metric-num">02</div><div class="metric-label">API 配置</div></div></div><div class="section-head"><div class="section-title">已添加成员</div><button class="text-action" onclick="addMember()">＋ 添加成员</button></div><section class="card list">'+members.map(m=>row(m.name.slice(0,1),m.name,m.provider,'<span class="status-pill '+m.color+'">'+m.tag+'</span>')).join('')+'</section><p class="section-note">每个模型成员对应一个持续累积的单聊会话。成员默认继承关联 API 配置的凭证，也可单独覆盖。</p>';
+ }else if(memberTab==='api'){
+  content='<div class="section-head"><div class="section-title">供应商连接</div><button class="text-action" onclick="addApi()">＋ 添加配置</button></div><p class="section-note">一个 API 配置可供多个模型成员共享。保存配置、测试连接和拉取当前 Key 可用模型是不同步骤。</p><section class="card list">'+row('O','OpenAI API','共享凭证 · 原型演示数据','<span class="status-pill green">已配置</span>')+row('A','Anthropic API','共享凭证 · 原型演示数据','<span class="status-pill green">已配置</span>')+'</section><p class="section-note">“已配置”不代表真实连接测试成功。当前原型没有调用供应商接口。</p>';
+ }else{
+  content='<div class="section-head"><div class="section-title">已添加模型</div><button class="text-action" onclick="addMember()">＋ 添加成员</button></div><p class="section-note">仅展示工作空间中已添加的模型成员，不将供应商公开模型目录混入成员列表。</p><section class="card list">'+members.map(m=>row(m.name.slice(0,1),m.name,m.provider,'<span class="status-pill">已添加</span>')).join('')+'</section>';
+ }
+ return '<button class="page-back" onclick="go(\'home\')">‹ 返回工作台</button>'+head('WORKSPACE','成员管理','统一管理模型成员、API 配置与模型。')+'<div class="member-tabs">'+tabs.map(t=>'<button class="member-tab '+(memberTab===t[0]?'active':'')+'" onclick="memberTab=\''+t[0]+'\';render()">'+t[1]+'</button>').join('')+'</div>'+content;
+}
 function settings(){return head('PREFERENCES','设置','管理工作空间偏好与应用行为。')+'<section class="card list">'+row('♙','成员管理','管理模型成员与 API 配置','<button class="text-action" onclick="go(\'members\')">打开</button>')+row('◐','外观主题','切换浅色与深色主题','<button class="text-action" onclick="toggleTheme()">切换</button>')+row('⌨','输入与键盘','使用系统输入法，支持正常复制粘贴','')+'</section>'}
 function render(){main.innerHTML=({home,chats,tasks,archive,members:memberPage,settings})[page]();document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.getElementById('nav').style.display=['home','chats','tasks','archive'].includes(page)?'grid':'none';main.scrollTop=0}
 function go(p){page=p;render();closeSheet()}
