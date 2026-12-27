@@ -1,0 +1,227 @@
+import '../../data/task_draft_repository.dart';
+import 'task_context_resolver.dart';
+
+enum TaskMemberRunStatus { pending, running, completed, failed, cancelled }
+
+enum TaskRunStatus { running, completed, partial, failed, cancelled }
+
+class TaskExecutionCancellationToken {
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() => _cancelled = true;
+}
+
+class TaskMemberRunResult {
+  const TaskMemberRunResult({
+    required this.assignment,
+    required this.status,
+    this.output,
+    this.error,
+  });
+
+  final TaskRoleAssignment assignment;
+  final TaskMemberRunStatus status;
+  final String? output;
+  final String? error;
+
+  TaskMemberRunResult copyWith({
+    TaskMemberRunStatus? status,
+    String? output,
+    String? error,
+  }) => TaskMemberRunResult(
+    assignment: assignment,
+    status: status ?? this.status,
+    output: output ?? this.output,
+    error: error ?? this.error,
+  );
+}
+
+class TaskExecutionSnapshot {
+  const TaskExecutionSnapshot({
+    required this.taskId,
+    required this.status,
+    required this.members,
+  });
+
+  final String taskId;
+  final TaskRunStatus status;
+  final List<TaskMemberRunResult> members;
+
+  int get completedCount =>
+      members.where((item) => item.status == TaskMemberRunStatus.completed).length;
+  int get failedCount =>
+      members.where((item) => item.status == TaskMemberRunStatus.failed).length;
+}
+
+typedef TaskMemberInvoker = Future<String> Function({
+  required TaskRoleAssignment assignment,
+  required String prompt,
+  required TaskExecutionCancellationToken cancellationToken,
+});
+
+typedef TaskExecutionListener = void Function(TaskExecutionSnapshot snapshot);
+
+class TaskExecutionEngine {
+  Future<TaskExecutionSnapshot> execute({
+    required TaskDraftRecord task,
+    required List<TaskContextItem> availableContext,
+    required TaskMemberInvoker invokeMember,
+    required TaskExecutionCancellationToken cancellationToken,
+    TaskExecutionListener? onUpdate,
+  }) async {
+    final assignments = task.assignments;
+    var results = assignments
+        .map((assignment) => TaskMemberRunResult(
+              assignment: assignment,
+              status: TaskMemberRunStatus.pending,
+            ))
+        .toList(growable: true);
+
+    TaskExecutionSnapshot snapshot() => TaskExecutionSnapshot(
+          taskId: task.id,
+          status: _overallStatus(results, cancellationToken.isCancelled),
+          members: List.unmodifiable(results),
+        );
+
+    void publish() => onUpdate?.call(snapshot());
+
+    if (assignments.isEmpty) {
+      return TaskExecutionSnapshot(
+        taskId: task.id,
+        status: TaskRunStatus.failed,
+        members: const [],
+      );
+    }
+
+    Future<void> runAt(int index) async {
+      final assignment = assignments[index];
+      if (cancellationToken.isCancelled) {
+        results[index] = results[index].copyWith(status: TaskMemberRunStatus.cancelled);
+        publish();
+        return;
+      }
+
+      results[index] = results[index].copyWith(status: TaskMemberRunStatus.running);
+      publish();
+
+      try {
+        final role = assignment.roleSnapshot;
+        final context = TaskContextResolver.resolve(
+          scope: role.contextScope,
+          available: availableContext,
+        );
+        final prompt = _composePrompt(task: task, assignment: assignment, context: context);
+        final output = await invokeMember(
+          assignment: assignment,
+          prompt: prompt,
+          cancellationToken: cancellationToken,
+        );
+        if (cancellationToken.isCancelled) {
+          results[index] = results[index].copyWith(status: TaskMemberRunStatus.cancelled);
+        } else if (output.trim().isEmpty) {
+          results[index] = results[index].copyWith(
+            status: TaskMemberRunStatus.failed,
+            error: '模型返回了空内容。',
+          );
+        } else {
+          results[index] = results[index].copyWith(
+            status: TaskMemberRunStatus.completed,
+            output: output.trim(),
+          );
+        }
+      } catch (error) {
+        results[index] = results[index].copyWith(
+          status: cancellationToken.isCancelled
+              ? TaskMemberRunStatus.cancelled
+              : TaskMemberRunStatus.failed,
+          error: cancellationToken.isCancelled ? null : _safeError(error),
+        );
+      }
+      publish();
+    }
+
+    if (task.mode == '顺序执行') {
+      for (var index = 0; index < assignments.length; index++) {
+        await runAt(index);
+      }
+    } else {
+      await Future.wait(List.generate(assignments.length, runAt));
+    }
+
+    return snapshot();
+  }
+
+  TaskRunStatus _overallStatus(
+    List<TaskMemberRunResult> results,
+    bool cancelled,
+  ) {
+    if (cancelled) return TaskRunStatus.cancelled;
+    if (results.isEmpty) return TaskRunStatus.failed;
+    final completed = results.where((item) => item.status == TaskMemberRunStatus.completed).length;
+    final failed = results.where((item) => item.status == TaskMemberRunStatus.failed).length;
+    if (completed == results.length) return TaskRunStatus.completed;
+    if (completed > 0) return TaskRunStatus.partial;
+    if (failed > 0) return TaskRunStatus.failed;
+    return TaskRunStatus.running;
+  }
+
+  String _composePrompt({
+    required TaskDraftRecord task,
+    required TaskRoleAssignment assignment,
+    required List<TaskContextItem> context,
+  }) {
+    final role = assignment.roleSnapshot;
+    final contextText = context.map((item) {
+      final label = switch (item.kind) {
+        'task_goal' => '任务目标',
+        'shared_source' => '共享资料',
+        'peer_claim' => '成员主张',
+        'verified_output' => '已核查产出',
+        'role_output' => '角色产出',
+        _ => '上下文',
+      };
+      return '【$label】\n${item.content}';
+    }).join('\n\n');
+
+    return '''
+你正在执行一个多模型协作任务。你只承担本任务分配给你的职责，不得替代其他成员或最终决策者。
+
+【任务名称】
+${task.title}
+
+【任务目标与要求】
+${task.goal}
+
+【本次任务角色】
+${role.name}
+
+【角色职责】
+${role.responsibilities}
+
+【上下文权限】
+${TaskContextResolver.scopes[role.contextScope] ?? '仅任务目标'}
+
+【产出格式】
+${role.outputFormat}
+
+【禁止事项】
+${role.prohibitions.isEmpty ? '无额外禁止事项' : role.prohibitions}
+
+【协作规则】
+${role.collaborationRules.isEmpty ? '如发现信息不足或与其他结论冲突，应明确指出。' : role.collaborationRules}
+
+【允许使用的上下文】
+${contextText.isEmpty ? '除任务目标外，没有其他可用上下文。' : contextText}
+
+严格遵守上述职责和上下文范围。区分事实、推断与未知项，不得编造来源或数据。
+'''.trim();
+  }
+
+  String _safeError(Object error) {
+    final message = error.toString().trim();
+    if (message.isEmpty) return '成员执行失败，未提供错误详情。';
+    return message.length > 500 ? '${message.substring(0, 500)}…' : message;
+  }
+}
