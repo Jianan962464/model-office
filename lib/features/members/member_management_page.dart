@@ -177,7 +177,6 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
   String _vendor = 'OpenAI 兼容接口';
   bool _showKey = false;
   bool _testing = false;
-  int? _availableModels;
   String? _testMessage;
   bool _testPassed = false;
 
@@ -193,7 +192,7 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
     try {
       final count = await _client.testConnection(baseUrl: _url.text.trim(), apiKey: _key.text.trim());
       if (!mounted) return;
-      setState(() { _availableModels = count; _testPassed = true; _testMessage = '连接成功，可访问 $count 个模型。'; });
+      setState(() { _testPassed = true; _testMessage = '连接成功，可访问 $count 个模型。'; });
     } on ApiRequestFailure catch (error) {
       if (!mounted) return;
       setState(() { _testPassed = false; _testMessage = error.message; });
