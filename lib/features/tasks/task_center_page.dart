@@ -1,16 +1,13 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/task_draft_repository.dart';
+
 const _ink = Color(0xFF17243A);
 const _muted = Color(0xFF8491A3);
 const _blue = Color(0xFF477DE8);
 const _line = Color(0xFFE9EDF3);
 const _canvas = Color(0xFFF4F6FA);
-
-class TaskDraft {
-  TaskDraft({required this.title, required this.goal, required this.mode, required this.role});
-  final String title, goal, mode, role;
-}
 
 class TaskCenterPage extends StatefulWidget {
   const TaskCenterPage({super.key});
@@ -19,14 +16,31 @@ class TaskCenterPage extends StatefulWidget {
 }
 class _TaskCenterPageState extends State<TaskCenterPage> {
   int _filter = 0;
-  final List<TaskDraft> _drafts = [];
+  final _repository = TaskDraftRepository();
+  final List<TaskDraftRecord> _drafts = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDrafts();
+  }
+
+  Future<void> _loadDrafts() async {
+    final drafts = await _repository.loadDrafts();
+    if (!mounted) return;
+    setState(() { _drafts..clear()..addAll(drafts); _loading = false; });
+  }
 
   Future<void> _createDraft() async {
     final draft = await showModalBottomSheet<TaskDraft>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (_) => const _TaskComposer(),
     );
-    if (draft != null && mounted) setState(() => _drafts.insert(0, draft));
+    if (draft != null && mounted) {
+      await _repository.saveDraft(draft);
+      setState(() => _drafts.insert(0, draft));
+    }
   }
 
   @override
@@ -71,7 +85,9 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
         padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
         child: Row(children: [const Expanded(child: Text('任务列表', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink))), Text('${_drafts.length} 项草稿', style: const TextStyle(fontSize: 11, color: _muted))]),
       )),
-      if (_drafts.isNotEmpty && _filter != 2 && _filter != 3)
+      if (_loading)
+        const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
+      else if (_drafts.isNotEmpty && (_filter == 0 || _filter == 1))
         SliverPadding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 110), sliver: SliverList(delegate: SliverChildBuilderDelegate(
           (context, index) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _DraftCard(draft: _drafts[index])),
           childCount: _drafts.length,
@@ -140,7 +156,7 @@ class _TaskComposerState extends State<_TaskComposer> {
         SizedBox(width: double.infinity, height: 50, child: FilledButton(
           onPressed: () {
             if (_title.text.trim().isEmpty || _goal.text.trim().isEmpty) return;
-            Navigator.pop(context, TaskDraft(title: _title.text.trim(), goal: _goal.text.trim(), mode: _mode, role: _role));
+            Navigator.pop(context, TaskDraftRecord(id: DateTime.now().microsecondsSinceEpoch.toString(), title: _title.text.trim(), goal: _goal.text.trim(), mode: _mode, role: _role));
           },
           style: FilledButton.styleFrom(backgroundColor: _ink, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
           child: const Text('保存草稿'),
@@ -167,7 +183,7 @@ class _TaskFilter extends StatelessWidget {
 }
 class _DraftCard extends StatelessWidget {
   const _DraftCard({required this.draft});
-  final TaskDraft draft;
+  final TaskDraftRecord draft;
   @override
   Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _line)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     Row(children: [Expanded(child: Text(draft.title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _ink))), Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: const Color(0xFFF0F3F8), borderRadius: BorderRadius.circular(8)), child: const Text('草稿', style: TextStyle(fontSize: 10, color: _muted)))]),
