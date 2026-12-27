@@ -91,6 +91,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   }
 
   Future<void> _deleteMember(ModelMemberConfig member) async {
+    await _repository.deleteMemberApiKey(member.id);
     await _memberRepository.deleteMember(member.id);
     if (mounted) setState(() => _members.removeWhere((item) => item.id == member.id));
   }
@@ -266,7 +267,11 @@ class _MemberEditor extends StatefulWidget {
 class _MemberEditorState extends State<_MemberEditor> {
   final _name = TextEditingController();
   final _model = TextEditingController();
+  final _baseUrlOverride = TextEditingController();
+  final _apiKeyOverride = TextEditingController();
   final _client = OpenAICompatibleClient();
+  late final String _memberId;
+  bool _showOverrideKey = false;
   late String _profileId;
   List<ModelOption> _availableModels = [];
   bool _loadingModels = false;
@@ -277,16 +282,18 @@ class _MemberEditorState extends State<_MemberEditor> {
   ApiProfileConfig get _selectedProfile => widget.profiles.firstWhere((p) => p.id == _profileId);
 
   @override
-  void initState() { super.initState(); _profileId = widget.profiles.first.id; }
+  void initState() { super.initState(); _profileId = widget.profiles.first.id; _memberId = DateTime.now().microsecondsSinceEpoch.toString(); }
   @override
-  void dispose() { _name.dispose(); _model.dispose(); _client.close(); super.dispose(); }
+  void dispose() { _name.dispose(); _model.dispose(); _baseUrlOverride.dispose(); _apiKeyOverride.dispose(); _client.close(); super.dispose(); }
 
   Future<void> _fetchModels() async {
     setState(() { _loadingModels = true; _status = null; _modelTestPassed = false; });
     try {
-      final key = await widget.repository.readApiKey(_profileId);
+      final overrideKey = _apiKeyOverride.text.trim();
+      final key = overrideKey.isNotEmpty ? overrideKey : await widget.repository.readApiKey(_profileId);
+      final baseUrl = _baseUrlOverride.text.trim().isNotEmpty ? _baseUrlOverride.text.trim() : _selectedProfile.baseUrl;
       if (key == null || key.isEmpty) throw const ApiRequestFailure(code: 'credential_missing', message: '未找到该配置的安全凭证，请重新保存 API 配置。', retryable: false);
-      final models = await _client.fetchModels(baseUrl: _selectedProfile.baseUrl, apiKey: key);
+      final models = await _client.fetchModels(baseUrl: baseUrl, apiKey: key);
       if (!mounted) return;
       setState(() { _availableModels = models; _status = '已从当前 API Key 拉取到 ${models.length} 个可访问模型。'; });
     } on ApiRequestFailure catch (error) {
@@ -304,9 +311,11 @@ class _MemberEditorState extends State<_MemberEditor> {
     }
     setState(() { _testingModel = true; _status = null; _modelTestPassed = false; });
     try {
-      final key = await widget.repository.readApiKey(_profileId);
+      final overrideKey = _apiKeyOverride.text.trim();
+      final key = overrideKey.isNotEmpty ? overrideKey : await widget.repository.readApiKey(_profileId);
+      final baseUrl = _baseUrlOverride.text.trim().isNotEmpty ? _baseUrlOverride.text.trim() : _selectedProfile.baseUrl;
       if (key == null || key.isEmpty) throw const ApiRequestFailure(code: 'credential_missing', message: '未找到该配置的安全凭证，请重新保存 API 配置。', retryable: false);
-      await _client.testModel(baseUrl: _selectedProfile.baseUrl, apiKey: key, modelId: modelId);
+      await _client.testModel(baseUrl: baseUrl, apiKey: key, modelId: modelId);
       if (!mounted) return;
       setState(() { _modelTestPassed = true; _status = '模型调用测试成功，可以保存成员。'; });
     } on ApiRequestFailure catch (error) {
@@ -314,6 +323,23 @@ class _MemberEditorState extends State<_MemberEditor> {
     } finally {
       if (mounted) setState(() => _testingModel = false);
     }
+  }
+
+  Future<void> _saveMember() async {
+    final overrideKey = _apiKeyOverride.text.trim();
+    if (overrideKey.isNotEmpty) {
+      await widget.repository.saveMemberApiKey(_memberId, overrideKey);
+    }
+    if (!mounted) return;
+    Navigator.pop(context, ModelMemberConfig(
+      id: _memberId,
+      name: _name.text.trim(),
+      modelId: _model.text.trim(),
+      apiProfileId: _selectedProfile.id,
+      apiProfileName: _selectedProfile.name,
+      baseUrlOverride: _baseUrlOverride.text.trim().isEmpty ? null : _baseUrlOverride.text.trim(),
+      hasApiKeyOverride: overrideKey.isNotEmpty,
+    ));
   }
 
   @override
@@ -350,6 +376,25 @@ class _MemberEditorState extends State<_MemberEditor> {
       const SizedBox(height: 16),
       const _FieldLabel('模型 ID（也可手动填写）'),
       TextField(controller: _model, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() { _modelTestPassed = false; _status = null; }), decoration: _inputDecoration('例如：deepseek-chat')),
+      const SizedBox(height: 8),
+      Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 10),
+          title: const Text('高级设置（可选）', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _ink)),
+          subtitle: const Text('为该成员单独覆盖 Base URL 或 API Key', style: TextStyle(fontSize: 11, color: _muted)),
+          children: [
+            const _FieldLabel('独立 Base URL'),
+            TextField(controller: _baseUrlOverride, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, onChanged: (_) => setState(() { _modelTestPassed = false; _status = null; }), decoration: _inputDecoration('留空则继承 API 配置')),
+            const SizedBox(height: 14),
+            const _FieldLabel('独立 API Key'),
+            TextField(controller: _apiKeyOverride, keyboardType: TextInputType.text, autocorrect: false, enableSuggestions: false, obscureText: !_showOverrideKey, onChanged: (_) => setState(() { _modelTestPassed = false; _status = null; }), decoration: _inputDecoration('留空则继承 API 配置').copyWith(suffixIcon: IconButton(onPressed: () => setState(() => _showOverrideKey = !_showOverrideKey), icon: Icon(_showOverrideKey ? CupertinoIcons.eye_slash : CupertinoIcons.eye, color: _muted)))),
+            const SizedBox(height: 8),
+            const Text('独立 API Key 同样保存在 Android 安全存储中，不会写入普通成员资料。', style: TextStyle(fontSize: 11, color: _muted, height: 1.5)),
+          ],
+        ),
+      ),
       const SizedBox(height: 14),
       SizedBox(width: double.infinity, height: 44, child: OutlinedButton(
         onPressed: _testingModel ? null : _testSelectedModel,
@@ -363,7 +408,7 @@ class _MemberEditorState extends State<_MemberEditor> {
     ],
     saveLabel: '保存模型成员',
     saveEnabled: _modelTestPassed && _name.text.trim().isNotEmpty,
-    onSave: () => Navigator.pop(context, ModelMemberConfig(id: DateTime.now().microsecondsSinceEpoch.toString(), name: _name.text.trim(), modelId: _model.text.trim(), apiProfileId: _selectedProfile.id, apiProfileName: _selectedProfile.name)),
+    onSave: _saveMember,
   );
 }
 
@@ -450,7 +495,11 @@ class _MemberCard extends StatelessWidget {
   const _MemberCard({required this.member, required this.onDelete});
   final ModelMemberConfig member; final VoidCallback onDelete;
   @override
-  Widget build(BuildContext context) => _InfoCard(icon: CupertinoIcons.cube_box, title: member.name, subtitle: '${member.modelId} · ${member.apiProfileName}', tag: '模型成员', onDelete: onDelete);
+  Widget build(BuildContext context) {
+    final overrides = [if (member.baseUrlOverride != null) '独立 URL', if (member.hasApiKeyOverride) '独立 Key'].join(' · ');
+    final detail = '${member.modelId} · ${member.apiProfileName}' + (overrides.isEmpty ? '' : ' · $overrides');
+    return _InfoCard(icon: CupertinoIcons.cube_box, title: member.name, subtitle: detail, tag: '模型成员', onDelete: onDelete);
+  }
 }
 class _InfoCard extends StatelessWidget {
   const _InfoCard({required this.icon, required this.title, required this.subtitle, required this.tag, this.onDelete});
