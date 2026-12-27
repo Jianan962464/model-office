@@ -1,6 +1,7 @@
 import '../../core/api/openai_compatible_client.dart';
 import '../../data/api_profile_repository.dart';
 import '../../data/model_member_repository.dart';
+import '../../data/task_draft_repository.dart';
 import 'task_execution_engine.dart';
 
 class TaskMemberInvocationFailure implements Exception {
