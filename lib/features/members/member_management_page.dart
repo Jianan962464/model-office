@@ -109,10 +109,28 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(18, 17, 18, 17),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFE9EFF8), Color(0xFFF8FAFD)]),
+              border: Border.all(color: const Color(0xFFE2E9F2)),
+            ),
+            child: Row(children: [
+              Container(width: 42, height: 42, decoration: BoxDecoration(color: Colors.white.withOpacity(.9), borderRadius: BorderRadius.circular(14)), child: const Icon(CupertinoIcons.person_3, color: Color(0xFF617DAB), size: 20)),
+              const SizedBox(width: 12),
+              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('模型协作空间', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink)),
+                SizedBox(height: 4),
+                Text('统一管理成员身份与模型连接。', style: TextStyle(fontSize: 11, color: _muted)),
+              ])),
+            ]),
+          ),
+          const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: _CountCard(label: '全部成员', value: _members.length.toString(), icon: CupertinoIcons.person_2)),
+            Expanded(child: _CountCard(label: '模型成员', value: _members.length.toString(), icon: CupertinoIcons.person_2)),
             const SizedBox(width: 10),
-            Expanded(child: _CountCard(label: '已启用成员', value: _members.length.toString(), icon: CupertinoIcons.checkmark_circle)),
+            Expanded(child: _CountCard(label: 'API 配置', value: _profiles.length.toString(), icon: CupertinoIcons.link)),
           ]),
           const SizedBox(height: 22),
           Container(

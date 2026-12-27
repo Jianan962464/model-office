@@ -424,7 +424,25 @@ class SettingsView extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: canvas,
     appBar: AppBar(title: const Text('设置', style: TextStyle(fontWeight: FontWeight.w700))),
-    body: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 36), children: [
+    body: ListView(padding: const EdgeInsets.fromLTRB(20, 12, 20, 36), children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(20, 21, 20, 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFE9EFF8), Color(0xFFF8FAFD)]),
+          border: Border.all(color: const Color(0xFFE2E9F2)),
+        ),
+        child: Row(children: [
+          Container(width: 48, height: 48, decoration: BoxDecoration(color: Colors.white.withOpacity(.9), borderRadius: BorderRadius.circular(16)), child: const Icon(CupertinoIcons.slider_horizontal_3, color: Color(0xFF617DAB), size: 22)),
+          const SizedBox(width: 14),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('工作空间设置', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
+            SizedBox(height: 5),
+            Text('管理协作成员、连接配置与应用偏好。', style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
+          ])),
+        ]),
+      ),
+      const SectionHeading('管理与偏好'),
       Surface(padding: EdgeInsets.zero, child: Column(children: [
         _SettingsTile(icon: CupertinoIcons.person_2, title: '成员管理', subtitle: '管理成员、API 配置与模型', onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const MemberManagementPage()))),
         const Divider(height: 1, indent: 62, color: line),
@@ -432,6 +450,8 @@ class SettingsView extends StatelessWidget {
         const Divider(height: 1, indent: 62, color: line),
         _SettingsTile(icon: CupertinoIcons.info_circle, title: '关于 Model Office', subtitle: '版本与项目信息', onTap: () => showAboutDialog(context: context, applicationName: 'Model Office', applicationVersion: '2.0.0', applicationLegalese: 'Calm Workspace · Multi-model collaboration')),
       ])),
+      const SizedBox(height: 18),
+      const Center(child: Text('MODEL OFFICE  ·  VERSION 2.0.0', style: TextStyle(fontSize: 9, letterSpacing: 1.15, fontWeight: FontWeight.w600, color: Color(0xFFA3ADBA)))),
     ]),
   );
 }
