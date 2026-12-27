@@ -47,7 +47,7 @@ class _AppShellState extends State<AppShell> {
         backgroundColor: Colors.white,
         foregroundColor: ink,
         onPressed: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const SettingsView())),
-        child: const Icon(CupertinoIcons.gearshape, size: 20),
+        child: const Icon(Icons.settings_rounded, size: 20),
       ) : null,
       bottomNavigationBar: keyboard ? null : SafeArea(
         minimum: const EdgeInsets.fromLTRB(18, 0, 18, 10),
