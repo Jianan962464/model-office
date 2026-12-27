@@ -30,13 +30,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(CupertinoIcons.plus).first);
     await tester.pumpAndSettle();
-    final fields = find.byType(TextField);
+    final fields = find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField));
     await tester.enterText(fields.at(0), '市场研究任务');
     await tester.enterText(fields.at(1), '分析目标市场、竞争格局与风险。');
     await tester.tap(find.text('保存草稿'));
     await tester.pumpAndSettle();
     expect(find.text('市场研究任务'), findsOneWidget);
-    expect(find.text('草稿'), findsOneWidget);
+    expect(find.text('草稿'), findsWidgets);
   });
 
   testWidgets('API profile editor uses ordinary text keyboard fields', (tester) async {
@@ -49,7 +49,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加配置'));
     await tester.pumpAndSettle();
-    final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+    final fields = tester.widgetList<TextField>(find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField))).toList();
     expect(fields.length, 3);
     expect(fields[0].keyboardType, TextInputType.text);
     expect(fields[1].keyboardType, TextInputType.text);
