@@ -38,7 +38,7 @@ class AppDatabase {
         await d.execute('''CREATE INDEX messages_session_idx ON messages(session_id,created_at)''');
         await d.execute('''CREATE TABLE groups_data(id TEXT PRIMARY KEY,title TEXT NOT NULL,host_member_id TEXT,work_rules TEXT NOT NULL,created_at INTEGER NOT NULL)''');
         await d.execute('''CREATE TABLE group_members(group_id TEXT NOT NULL,member_id TEXT NOT NULL,role TEXT NOT NULL,PRIMARY KEY(group_id,member_id))''');
-        await d.execute('''CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,prompt TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,source_session_id TEXT,schema_version INTEGER NOT NULL DEFAULT 2,execution_mode TEXT NOT NULL DEFAULT 'parallel',updated_at INTEGER,confirmed_at INTEGER,finished_at INTEGER)''');
+        await d.execute('''CREATE TABLE tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,prompt TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,source_session_id TEXT,schema_version INTEGER NOT NULL DEFAULT 4,execution_mode TEXT NOT NULL DEFAULT 'parallel',updated_at INTEGER,confirmed_at INTEGER,finished_at INTEGER)''');
         await d.execute('''CREATE TABLE task_results(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,member_id TEXT NOT NULL,member_name TEXT NOT NULL,status TEXT NOT NULL,content TEXT NOT NULL)''');
         await d.execute('''CREATE TABLE reports(id TEXT PRIMARY KEY,title TEXT NOT NULL,content TEXT NOT NULL,created_at INTEGER NOT NULL)''');
         await _createTaskDomainV4(d);
