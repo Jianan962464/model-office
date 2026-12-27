@@ -74,4 +74,8 @@ class ApiProfileRepository {
   }
 
   Future<String?> readApiKey(String profileId) => _credentials.readApiKey(profileId);
+
+  Future<void> saveMemberApiKey(String memberId, String apiKey) => _credentials.saveMemberApiKey(memberId, apiKey);
+  Future<String?> readMemberApiKey(String memberId) => _credentials.readMemberApiKey(memberId);
+  Future<void> deleteMemberApiKey(String memberId) => _credentials.deleteMemberApiKey(memberId);
 }
