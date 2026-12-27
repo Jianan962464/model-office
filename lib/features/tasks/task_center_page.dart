@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../data/task_draft_repository.dart';
 import '../../data/model_member_repository.dart';
 import 'task_context_resolver.dart';
-import '../../data/model_member_repository.dart';
 
 const _ink = Color(0xFF17243A);
 const _muted = Color(0xFF8491A3);
@@ -33,11 +32,6 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     final drafts = await _repository.loadDrafts();
     if (!mounted) return;
     setState(() { _drafts..clear()..addAll(drafts); _loading = false; });
-  }
-
-  Future<void> _openAssignment(TaskDraftRecord draft) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskAssignmentPage(draft: draft, repository: _repository)));
-    await _loadDrafts();
   }
 
   Future<void> _openAssignment(TaskDraftRecord draft) async {
