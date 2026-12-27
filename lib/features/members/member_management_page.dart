@@ -3,19 +3,13 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/openai_compatible_client.dart';
 import '../../data/api_profile_repository.dart';
+import '../../data/model_member_repository.dart';
 
 const _ink = Color(0xFF17243A);
 const _muted = Color(0xFF8491A3);
 const _blue = Color(0xFF477DE8);
 const _line = Color(0xFFE9EDF3);
 const _canvas = Color(0xFFF4F6FA);
-
-class ModelMember {
-  ModelMember({required this.name, required this.model, required this.profile});
-  final String name;
-  final String model;
-  final String profile;
-}
 
 class _ApiProfileDraft {
   const _ApiProfileDraft({required this.profile, required this.apiKey});
@@ -31,10 +25,11 @@ class MemberManagementPage extends StatefulWidget {
 
 class _MemberManagementPageState extends State<MemberManagementPage> {
   final _repository = ApiProfileRepository();
+  final _memberRepository = ModelMemberRepository();
   int _section = 0;
   bool _loadingProfiles = true;
   final List<ApiProfileConfig> _profiles = [];
-  final List<ModelMember> _members = [];
+  final List<ModelMemberConfig> _members = [];
 
   @override
   void initState() {
@@ -43,12 +38,17 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   }
 
   Future<void> _loadProfiles() async {
-    final profiles = await _repository.loadProfiles();
+    final results = await Future.wait([_repository.loadProfiles(), _memberRepository.loadMembers()]);
+    final profiles = results[0] as List<ApiProfileConfig>;
+    final members = results[1] as List<ModelMemberConfig>;
     if (!mounted) return;
     setState(() {
       _profiles
         ..clear()
         ..addAll(profiles);
+      _members
+        ..clear()
+        ..addAll(members);
       _loadingProfiles = false;
     });
   }
@@ -70,17 +70,29 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先添加并测试 API 配置，再创建模型成员。')));
       return;
     }
-    final result = await showModalBottomSheet<ModelMember>(
+    final result = await showModalBottomSheet<ModelMemberConfig>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (_) => _MemberEditor(profiles: _profiles, repository: _repository),
     );
-    if (result != null && mounted) setState(() => _members.add(result));
+    if (result != null && mounted) {
+      await _memberRepository.saveMember(result);
+      setState(() => _members.add(result));
+    }
   }
 
   Future<void> _deleteProfile(ApiProfileConfig profile) async {
+    if (_members.any((member) => member.apiProfileId == profile.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('该 API 配置仍被模型成员使用，请先删除相关成员。')));
+      return;
+    }
     await _repository.deleteProfile(profile.id);
     await _loadProfiles();
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('API 配置及其安全凭证已删除。')));
+  }
+
+  Future<void> _deleteMember(ModelMemberConfig member) async {
+    await _memberRepository.deleteMember(member.id);
+    if (mounted) setState(() => _members.removeWhere((item) => item.id == member.id));
   }
 
   @override
@@ -121,7 +133,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             else
               ..._members.map((m) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: _MemberCard(member: m, onDelete: () => setState(() => _members.remove(m))),
+                child: _MemberCard(member: m, onDelete: () => _deleteMember(m)),
               )),
             _SectionTitle(title: 'API 配置', trailing: TextButton(onPressed: _addProfile, child: const Text('添加配置'))),
             if (_profiles.isEmpty)
@@ -351,7 +363,7 @@ class _MemberEditorState extends State<_MemberEditor> {
     ],
     saveLabel: '保存模型成员',
     saveEnabled: _modelTestPassed && _name.text.trim().isNotEmpty,
-    onSave: () => Navigator.pop(context, ModelMember(name: _name.text.trim(), model: _model.text.trim(), profile: _selectedProfile.name)),
+    onSave: () => Navigator.pop(context, ModelMemberConfig(id: DateTime.now().microsecondsSinceEpoch.toString(), name: _name.text.trim(), modelId: _model.text.trim(), apiProfileId: _selectedProfile.id, apiProfileName: _selectedProfile.name)),
   );
 }
 
@@ -436,9 +448,9 @@ class _ProfileCard extends StatelessWidget {
 }
 class _MemberCard extends StatelessWidget {
   const _MemberCard({required this.member, required this.onDelete});
-  final ModelMember member; final VoidCallback onDelete;
+  final ModelMemberConfig member; final VoidCallback onDelete;
   @override
-  Widget build(BuildContext context) => _InfoCard(icon: CupertinoIcons.cube_box, title: member.name, subtitle: '${member.model} · ${member.profile}', tag: '模型成员', onDelete: onDelete);
+  Widget build(BuildContext context) => _InfoCard(icon: CupertinoIcons.cube_box, title: member.name, subtitle: '${member.modelId} · ${member.apiProfileName}', tag: '模型成员', onDelete: onDelete);
 }
 class _InfoCard extends StatelessWidget {
   const _InfoCard({required this.icon, required this.title, required this.subtitle, required this.tag, this.onDelete});
