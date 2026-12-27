@@ -377,18 +377,6 @@ class _ArchiveRow extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), leading: Icon(icon, color: muted), title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)), trailing: Row(mainAxisSize: MainAxisSize.min, children: [Text(count, style: const TextStyle(fontSize: 12, color: muted)), const SizedBox(width: 8), const Icon(CupertinoIcons.chevron_right, size: 14, color: muted)]), onTap: onTap);
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.icon, required this.title, required this.detail});
-  final IconData icon;
-  final String title, detail;
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 24), child: Column(children: [
-    Container(width: 62, height: 62, decoration: BoxDecoration(color: const Color(0xFFEAF0FA), borderRadius: BorderRadius.circular(21)), child: Icon(icon, size: 26, color: blue)),
-    const SizedBox(height: 17), Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
-    const SizedBox(height: 7), Text(detail, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, height: 1.6, color: muted)),
-  ]));
-}
-
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
   @override
