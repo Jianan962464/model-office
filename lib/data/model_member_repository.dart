@@ -9,6 +9,8 @@ class ModelMemberConfig {
     required this.modelId,
     required this.apiProfileId,
     required this.apiProfileName,
+    this.baseUrlOverride,
+    this.hasApiKeyOverride = false,
   });
 
   final String id;
@@ -16,6 +18,8 @@ class ModelMemberConfig {
   final String modelId;
   final String apiProfileId;
   final String apiProfileName;
+  final String? baseUrlOverride;
+  final bool hasApiKeyOverride;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -23,6 +27,8 @@ class ModelMemberConfig {
     'modelId': modelId,
     'apiProfileId': apiProfileId,
     'apiProfileName': apiProfileName,
+    'baseUrlOverride': baseUrlOverride,
+    'hasApiKeyOverride': hasApiKeyOverride,
   };
 
   factory ModelMemberConfig.fromJson(Map<String, dynamic> json) => ModelMemberConfig(
@@ -31,6 +37,8 @@ class ModelMemberConfig {
     modelId: json['modelId'] as String,
     apiProfileId: json['apiProfileId'] as String,
     apiProfileName: json['apiProfileName'] as String,
+    baseUrlOverride: json['baseUrlOverride'] as String?,
+    hasApiKeyOverride: json['hasApiKeyOverride'] as bool? ?? false,
   );
 }
 
