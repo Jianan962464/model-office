@@ -77,7 +77,8 @@ void main() {
     expect(fields[0].keyboardType, TextInputType.text);
     expect(fields[1].keyboardType, TextInputType.text);
     expect(fields[2].keyboardType, TextInputType.text);
-    expect(fields[2].obscureText, isTrue);
+    expect(fields[2].obscureText, isFalse);
+    expect(find.text('测试连接并拉取模型'), findsOneWidget);
   });
 
   testWidgets('vendor preset fills Base URL and config name', (tester) async {

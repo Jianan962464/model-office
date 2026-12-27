@@ -10,18 +10,24 @@ class ApiProfileConfig {
     required this.name,
     required this.vendor,
     required this.baseUrl,
+    this.availableModels = const [],
+    this.defaultModel,
   });
 
   final String id;
   final String name;
   final String vendor;
   final String baseUrl;
+  final List<String> availableModels;
+  final String? defaultModel;
 
   Map<String, Object?> toJson() => {
         'id': id,
         'name': name,
         'vendor': vendor,
         'baseUrl': baseUrl,
+        'availableModels': availableModels,
+        'defaultModel': defaultModel,
       };
 
   factory ApiProfileConfig.fromJson(Map<String, dynamic> json) =>
@@ -30,6 +36,10 @@ class ApiProfileConfig {
         name: json['name'] as String,
         vendor: json['vendor'] as String,
         baseUrl: json['baseUrl'] as String,
+        availableModels:
+            (json['availableModels'] as List?)?.whereType<String>().toList() ??
+                const [],
+        defaultModel: json['defaultModel'] as String?,
       );
 }
 
@@ -64,7 +74,11 @@ class ApiProfileRepository {
       ...profiles.where((item) => item.id != profile.id),
       profile
     ];
-    await _credentials.saveApiKey(profile.id, apiKey);
+    if (apiKey.trim().isEmpty) {
+      await _credentials.deleteApiKey(profile.id);
+    } else {
+      await _credentials.saveApiKey(profile.id, apiKey);
+    }
     await prefs.setString(
         _storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
   }
