@@ -6,6 +6,7 @@ import '../features/tasks/task_execution_engine.dart';
 
 class TaskExecutionRepository {
   static const _storageKey = 'model_office.task_executions.v1';
+  Future<void> _writeQueue = Future<void>.value();
 
   Future<Map<String, dynamic>> _loadRaw() async {
     final prefs = await SharedPreferences.getInstance();
@@ -20,11 +21,17 @@ class TaskExecutionRepository {
     }
   }
 
-  Future<void> saveSnapshot(TaskExecutionSnapshot snapshot) async {
-    final prefs = await SharedPreferences.getInstance();
-    final records = await _loadRaw();
-    records[snapshot.taskId] = snapshot.toJson();
-    await prefs.setString(_storageKey, jsonEncode(records));
+  Future<void> saveSnapshot(TaskExecutionSnapshot snapshot) {
+    final operation = _writeQueue.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      final records = await _loadRaw();
+      records[snapshot.taskId] = snapshot.toJson();
+      await prefs.setString(_storageKey, jsonEncode(records));
+    });
+    // Keep the queue alive after a failed write while returning the error to
+    // the caller that initiated this particular save.
+    _writeQueue = operation.catchError((Object _) {});
+    return operation;
   }
 
   Future<TaskExecutionSnapshot?> loadSnapshot(String taskId) async {
