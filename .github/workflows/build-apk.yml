@@ -101,6 +101,16 @@ jobs:
           grep -q 'version: 4' lib/data/app_database.dart
           grep -q 'Future<void> confirmTask' lib/data/task_repository.dart
           grep -q 'UNIQUE(participant_id, attempt_no)' lib/data/app_database.dart
+      - name: Add SQLite FFI test driver
+        run: flutter pub add --dev sqflite_common_ffi
+      - name: Apply task repository database integration tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s patches/task_engine_v4/task_repository_database_test.dart
+          cp patches/task_engine_v4/task_repository_database_test.dart test/task_repository_database_test.dart
+          grep -q 'upgrades v1 to v4' test/task_repository_database_test.dart
+          grep -q 'creates v4 task records' test/task_repository_database_test.dart
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
