@@ -532,15 +532,6 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
   );
 }
 
-class _OverviewCard extends StatelessWidget {
-  const _OverviewCard({required this.value, required this.label, required this.icon});
-  final String value, label; final IconData icon;
-  @override
-  Widget build(BuildContext context) => Container(height: 76, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _line)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Row(children: [Icon(icon, size: 14, color: _muted), const Spacer(), Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _ink))]),
-    const Spacer(), Text(label, style: const TextStyle(fontSize: 10, color: _muted)),
-  ]));
-}
 class _TaskFilter extends StatelessWidget {
   const _TaskFilter({required this.label, required this.selected, required this.onTap});
   final String label; final bool selected; final VoidCallback onTap;
