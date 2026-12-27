@@ -192,7 +192,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             if (_members.isEmpty)
               const _EmptyPanel(icon: CupertinoIcons.cube_box, title: '还没有模型成员', detail: '选择 API 配置、拉取当前凭证可访问的模型并完成调用测试。')
             else
-              ..._members.map((m) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _MemberCard(member: m, onDelete: () => setState(() => _members.remove(m))))),
+              ..._members.map((m) => Padding(padding: const EdgeInsets.only(bottom: 10), child: _MemberCard(member: m, onDelete: () => _deleteMember(m)))),
           ],
         ],
       ),
