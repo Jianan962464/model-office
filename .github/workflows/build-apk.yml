@@ -1,5 +1,5 @@
 name: Build Model Office APK
-# Rebuild trigger: enforce ordinary system keyboard and exact shared member-section gutters
+# Rebuild trigger: V2 four-tab shell, Settings member management, and shared page-title fix
 on:
   workflow_dispatch:
   push:
