@@ -23,15 +23,8 @@ jobs:
           cache: true
       - name: Create clean Android platform
         run: flutter create --platforms=android --org com.modeloffice --project-name model_office .
-      - name: Set Android application label
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('android/app/src/main/AndroidManifest.xml')
-          s = p.read_text()
-          s = s.replace('android:label="model_office"', 'android:label="Model Office"')
-          p.write_text(s)
-          PY
+      - name: Apply Model Office launcher branding
+        run: python3 tool/apply_android_branding.py
       - name: Resolve dependencies
         run: flutter pub get
       - name: Analyze
