@@ -1,9 +1,8 @@
-name: Build Model Office APK
-# Rebuild trigger: enforce ordinary system keyboard and exact shared member-section gutters
+name: Build Model Office V2 APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [v2/clean-rebuild]
 permissions:
   contents: read
 jobs:
@@ -19,148 +18,27 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Prepare Flutter project from source ZIP
-        shell: bash
+      - name: Create clean Android platform
+        run: flutter create --platforms=android --org com.modeloffice --project-name model_office .
+      - name: Set Android application label
         run: |
-          set -euo pipefail
-          if [ ! -f pubspec.yaml ]; then
-            test -f model-office-full-source.zip || { echo 'Missing model-office-full-source.zip at repository root'; exit 1; }
-            rm -rf .build_source
-            mkdir .build_source
-            unzip -q model-office-full-source.zip -d .build_source
-            PROJECT_DIR="$(dirname "$(find .build_source -name pubspec.yaml -print -quit)")"
-            test -f "$PROJECT_DIR/pubspec.yaml" || { echo 'pubspec.yaml not found inside source ZIP'; exit 1; }
-            cp -a "$PROJECT_DIR"/. .
-            rm -rf .build_source
-          fi
-          test -f pubspec.yaml
-      - name: Apply API connection-test implementation
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 patches/apply_api_connection_patch.py
-      - name: Apply shared API credential inheritance
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 patches/apply_shared_credentials_patch.py
-      - name: Apply complete member lifecycle and credential management
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s patches/apply_member_credentials_completion.py
-          python3 patches/apply_member_credentials_completion.py
-          grep -q 'version: 3' lib/data/app_database.dart
-          grep -q 'Future<void> updateMember' lib/state/app_controller.dart
-          grep -q 'fetchModelsForMember' lib/services/model_api.dart
-          grep -q '_editMember(BuildContext context' lib/screens/members.dart
-      - name: Apply unified iOS-inspired design system
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 patches/apply_ios_design_system.py
-          grep -q 'NavigationDestinationLabelBehavior.alwaysShow' lib/screens/shell.dart
-          grep -q 'height: 66' lib/screens/shell.dart
-          grep -q '添加 API 配置' lib/screens/members.dart
-          grep -q '测试连接' lib/screens/members.dart
-          grep -q 'cupertino_icons:' pubspec.yaml
-      - name: Apply model-key permission filtering and member layout refinements
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 patches/apply_model_access_and_member_layout.py
-          grep -q 'GET /models/{model}' lib/services/model_api.dart
-          grep -q 'SizedBox(height:76' lib/screens/members.dart
-      - name: Redesign add-member flow to match approved Model Office UI
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 patches/apply_member_creation_redesign.py
-          python3 patches/fix_member_redesign_compile.py
-          python3 patches/apply_page_visual_consistency.py
-          python3 patches/apply_provider_model_catalog_fix.py
-          python3 patches/apply_member_page_sections.py
-          python3 patches/apply_global_input_and_member_alignment.py
-          grep -q 'API 配置' lib/screens/members.dart
-          grep -q '模型管理' lib/screens/members.dart
-          grep -q '_apiPanel(AppController c)' lib/screens/members.dart
-          grep -q '_modelPanel(AppController c)' lib/screens/members.dart
-          grep -q '04 拉取并选择模型' lib/screens/members.dart
-          grep -q '测试模型并创建成员' lib/screens/members.dart
-          grep -q 'maxHeight: MediaQuery.sizeOf(dialogContext).height \* .94' lib/screens/members.dart
-      - name: Package prepared Flutter source for implementation work
-        shell: bash
-        run: |
-          set -euo pipefail
-          zip -qr /tmp/model-office-source.zip . \
-            -x './.git/*' './build/*' './.dart_tool/*' './.gradle/*' './model-office-full-source.zip'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: model-office-source
-          path: /tmp/model-office-source.zip
-          if-no-files-found: error
-      - name: Verify approved Model Office branding asset without overwriting it
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -s assets/branding/app_icon.png
-          ACTUAL="$(sha256sum assets/branding/app_icon.png | cut -d' ' -f1)"
-          EXPECTED="6e3da6ac98adb1280fb647a3060d942e26ee6745d3e717424309018847abfb06"
-          test "$ACTUAL" = "$EXPECTED" || { echo "Approved app icon asset changed unexpectedly: $ACTUAL"; exit 1; }
-          grep -q 'image_path: assets/branding/app_icon.png' pubspec.yaml
-          echo "Verified approved Model Office icon; original design asset preserved."
-      - name: Generate Android platform if missing
-        run: |
-          if [ ! -d android ]; then
-            flutter create --platforms=android --org com.modeloffice --project-name model_office .
-          fi
-      - name: Set Android launcher display name
-        shell: bash
-        run: |
-          set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          import re
           p = Path('android/app/src/main/AndroidManifest.xml')
-          if not p.exists():
-              raise SystemExit('AndroidManifest.xml not found')
           s = p.read_text()
-          # INTERNET must be declared in the main manifest, not only debug/profile.
-          # Release APKs are built from the main manifest.
-          for permission in ('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'):
-              marker = f'android:name="{permission}"'
-              if marker not in s:
-                  s = s.replace('<application', f'<uses-permission android:name="{permission}" />' + chr(10) + '    <application', 1)
-          s, n = re.subn(r'android:label="[^"]*"', 'android:label="Model Office"', s, count=1)
-          if n == 0:
-              s = s.replace('<application', '<application android:label="Model Office"', 1)
+          s = s.replace('android:label="model_office"', 'android:label="Model Office"')
           p.write_text(s)
-          if 'android:label="Model Office"' not in s:
-              raise SystemExit('Launcher label was not set')
-          for permission in ('android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'):
-              if f'android:name="{permission}"' not in s:
-                  raise SystemExit(f'Missing Android permission: {permission}')
-          print('Verified Android launcher label and INTERNET/NETWORK_STATE permissions')
           PY
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Generate Android launcher icons
-        run: dart run flutter_launcher_icons
-      - name: Verify launcher name and icon files
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -q 'android:label="Model Office"' android/app/src/main/AndroidManifest.xml
-          test -s assets/branding/app_icon.png
-          COUNT=$(find android/app/src/main/res -type f -name 'ic_launcher.png' | wc -l)
-          echo "Generated launcher icon files: $COUNT"
-          test "$COUNT" -ge 4
-      - run: flutter analyze --no-fatal-infos
-      - run: flutter test
-      - name: Build APK using current CI signing
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        run: flutter test
+      - name: Build release APK
         run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: model-office-android
+          name: model-office-v2-clean-rebuild
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
