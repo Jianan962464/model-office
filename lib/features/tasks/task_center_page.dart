@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/task_draft_repository.dart';
 import '../../data/model_member_repository.dart';
+import '../../data/model_member_repository.dart';
 
 const _ink = Color(0xFF17243A);
 const _muted = Color(0xFF8491A3);
@@ -31,6 +32,11 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     final drafts = await _repository.loadDrafts();
     if (!mounted) return;
     setState(() { _drafts..clear()..addAll(drafts); _loading = false; });
+  }
+
+  Future<void> _openAssignment(TaskDraftRecord draft) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskAssignmentPage(draft: draft, repository: _repository)));
+    await _loadDrafts();
   }
 
   Future<void> _openAssignment(TaskDraftRecord draft) async {
@@ -209,6 +215,202 @@ class _TaskComposerState extends State<_TaskComposer> {
         )),
       ])),
     ),
+  );
+}
+
+class _TaskAssignmentPage extends StatefulWidget {
+  const _TaskAssignmentPage({required this.draft, required this.repository});
+  final TaskDraftRecord draft;
+  final TaskDraftRepository repository;
+  @override
+  State<_TaskAssignmentPage> createState() => _TaskAssignmentPageState();
+}
+
+class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
+  final _membersRepository = ModelMemberRepository();
+  List<ModelMemberConfig> _members = [];
+  late List<TaskRoleDefinition> _roles;
+  final Map<String, String> _selectedRoles = {};
+  bool _loading = true;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _roles = widget.draft.roles.isEmpty
+        ? [TaskRolePresets.all.firstWhere((role) => role.name == widget.draft.role, orElse: () => TaskRolePresets.all.first)]
+        : List.of(widget.draft.roles);
+    for (final assignment in widget.draft.assignments) {
+      _selectedRoles[assignment.memberId] = assignment.roleId;
+    }
+    _loadMembers();
+  }
+
+  Future<void> _loadMembers() async {
+    final members = await _membersRepository.loadMembers();
+    if (!mounted) return;
+    setState(() { _members = members; _loading = false; });
+  }
+
+  Future<void> _addCustomRole() async {
+    final name = TextEditingController();
+    final responsibilities = TextEditingController();
+    final scope = TextEditingController(text: '仅查看任务目标与共享资料');
+    final output = TextEditingController(text: '结构化报告');
+    final prohibitions = TextEditingController();
+    final collaboration = TextEditingController();
+    final result = await showDialog<TaskRoleDefinition>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('添加自定义任务角色'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: '角色名称')),
+          TextField(controller: responsibilities, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: '职责')),
+          TextField(controller: scope, decoration: const InputDecoration(labelText: '上下文范围')),
+          TextField(controller: output, decoration: const InputDecoration(labelText: '产出格式')),
+          TextField(controller: prohibitions, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: '禁止事项')),
+          TextField(controller: collaboration, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: '协作规则')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('取消')),
+          FilledButton(onPressed: () {
+            if (name.text.trim().isEmpty || responsibilities.text.trim().isEmpty) return;
+            Navigator.pop(dialogContext, TaskRoleDefinition(
+              id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+              name: name.text.trim(),
+              responsibilities: responsibilities.text.trim(),
+              contextScope: scope.text.trim(),
+              outputFormat: output.text.trim(),
+              prohibitions: prohibitions.text.trim(),
+              collaborationRules: collaboration.text.trim(),
+            ));
+          }, child: const Text('添加角色')),
+        ],
+      ),
+    );
+    name.dispose(); responsibilities.dispose(); scope.dispose(); output.dispose(); prohibitions.dispose(); collaboration.dispose();
+    if (result != null && mounted) setState(() => _roles.add(result));
+  }
+
+  Future<void> _saveAssignments() async {
+    setState(() => _saving = true);
+    final byId = {for (final member in _members) member.id: member};
+    final assignments = _selectedRoles.entries.where((entry) => byId.containsKey(entry.key)).map((entry) {
+      final member = byId[entry.key]!;
+      final role = _roles.firstWhere((item) => item.id == entry.value, orElse: () => _roles.first);
+      return TaskRoleAssignment(memberId: member.id, memberName: member.name, roleId: role.id, roleSnapshot: role);
+    }).toList();
+    final updated = TaskDraftRecord(
+      id: widget.draft.id,
+      title: widget.draft.title,
+      goal: widget.draft.goal,
+      mode: widget.draft.mode,
+      role: widget.draft.role,
+      roles: List.unmodifiable(_roles),
+      assignments: assignments,
+      status: 'draft',
+      schemaVersion: 2,
+    );
+    await widget.repository.saveDraft(updated);
+    if (!mounted) return;
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _canvas,
+    appBar: AppBar(
+      backgroundColor: _canvas,
+      foregroundColor: _ink,
+      elevation: 0,
+      title: const Text('任务角色与成员', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+    ),
+    body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 110), children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: _line)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.draft.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
+                const SizedBox(height: 6),
+                Text(widget.draft.goal, style: const TextStyle(fontSize: 12, height: 1.55, color: _muted)),
+              ]),
+            ),
+            const SizedBox(height: 20),
+            Row(children: [
+              const Expanded(child: Text('任务内角色定义', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink))),
+              TextButton.icon(onPressed: _addCustomRole, icon: const Icon(CupertinoIcons.plus, size: 14), label: const Text('自定义角色')),
+            ]),
+            ..._roles.map((role) => Container(
+              margin: const EdgeInsets.only(bottom: 9),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: _line)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(role.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
+                const SizedBox(height: 6),
+                Text(role.responsibilities, style: const TextStyle(fontSize: 11, height: 1.5, color: _muted)),
+                const SizedBox(height: 8),
+                Text('上下文：${role.contextScope}  ·  产出：${role.outputFormat}', style: const TextStyle(fontSize: 10, color: _muted)),
+                if (role.prohibitions.isNotEmpty) Text('禁止：${role.prohibitions}', style: const TextStyle(fontSize: 10, color: _muted)),
+                if (role.collaborationRules.isNotEmpty) Text('协作：${role.collaborationRules}', style: const TextStyle(fontSize: 10, color: _muted)),
+              ]),
+            )),
+            const SizedBox(height: 14),
+            const Text('成员分配', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
+            const SizedBox(height: 6),
+            const Text('同一成员在不同任务中可以承担不同角色；保存时会冻结角色定义快照。', style: TextStyle(fontSize: 11, color: _muted)),
+            const SizedBox(height: 10),
+            if (_members.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: _line)),
+                child: const Text('尚未添加模型成员。请先前往「设置 → 成员管理」添加成员。', style: TextStyle(fontSize: 12, color: _muted)),
+              )
+            else
+              ..._members.map((member) {
+                final selectedRole = _selectedRoles[member.id];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: _line)),
+                  child: Column(children: [
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: selectedRole != null,
+                      onChanged: (checked) => setState(() {
+                        if (checked == true) {
+                          _selectedRoles[member.id] = _roles.first.id;
+                        } else {
+                          _selectedRoles.remove(member.id);
+                        }
+                      }),
+                      title: Text(member.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _ink)),
+                      subtitle: Text('${member.modelId} · ${member.apiProfileName}', style: const TextStyle(fontSize: 10, color: _muted)),
+                      activeColor: _blue,
+                    ),
+                    if (selectedRole != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 42, right: 8, bottom: 8),
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _roles.any((role) => role.id == selectedRole) ? selectedRole : _roles.first.id,
+                          decoration: _decoration('分配任务角色'),
+                          items: _roles.map((role) => DropdownMenuItem(value: role.id, child: Text(role.name))).toList(),
+                          onChanged: (value) => setState(() => _selectedRoles[member.id] = value ?? _roles.first.id),
+                        ),
+                      ),
+                  ]),
+                );
+              }),
+          ]),
+    bottomNavigationBar: SafeArea(child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+      child: SizedBox(height: 48, child: FilledButton(
+        onPressed: _saving ? null : _saveAssignments,
+        style: FilledButton.styleFrom(backgroundColor: _ink, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+        child: Text(_saving ? '保存中…' : '保存角色与成员分配'),
+      )),
+    )),
   );
 }
 
