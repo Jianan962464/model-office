@@ -11,8 +11,8 @@ void main() {
 
   testWidgets('V2 shell exposes exactly four primary destinations', (tester) async {
     await tester.pumpWidget(const ModelOfficeApp());
-    expect(find.text('会话'), findsOneWidget);
-    expect(find.text('档案'), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('会话')), findsOneWidget);
+    expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('档案')), findsOneWidget);
     expect(find.text('成员管理'), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationDestination), findsNWidgets(4));
@@ -50,9 +50,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('成员管理'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('API 配置').last);
+    final apiTab = find.text('API 配置').first;
+    await tester.ensureVisible(apiTab);
+    await tester.tap(apiTab);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('添加配置'));
+    final addConfig = find.text('添加配置').first;
+    await tester.ensureVisible(addConfig);
+    await tester.tap(addConfig);
     await tester.pumpAndSettle();
     final fields = tester.widgetList<TextField>(find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField))).toList();
     expect(fields.length, 3);
