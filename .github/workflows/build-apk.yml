@@ -97,6 +97,8 @@ jobs:
           test -s patches/task_engine_v4/task_repository_contract_test.dart
           cp patches/task_engine_v4/app_database.dart lib/data/app_database.dart
           cp patches/task_engine_v4/task_repository.dart lib/data/task_repository.dart
+          mkdir -p lib/services
+          cp patches/task_engine_v4/task_prompt_composer.dart lib/services/task_prompt_composer.dart
           cp patches/task_engine_v4/app_controller.dart lib/state/app_controller.dart
           cp patches/task_engine_v4/tasks.dart lib/screens/tasks.dart
           cp patches/task_engine_v4/task_repository_contract_test.dart test/task_repository_contract_test.dart
@@ -111,11 +113,15 @@ jobs:
           set -euo pipefail
           test -s patches/task_engine_v4/task_repository_database_test.dart
           cp patches/task_engine_v4/task_repository_database_test.dart test/task_repository_database_test.dart
+          cp patches/task_engine_v4/task_prompt_composer_test.dart test/task_prompt_composer_test.dart
           grep -q 'createAndExecuteTask' lib/state/app_controller.dart
           grep -q 'markRunStarted' lib/data/task_repository.dart
           grep -q 'finishTask' lib/data/task_repository.dart
+          grep -q 'TaskPromptComposer.compose' lib/state/app_controller.dart
+          grep -q 'roleSnapshot(participantId)' lib/state/app_controller.dart
           grep -q 'upgrades v1 to v4' test/task_repository_database_test.dart
           grep -q 'creates v4 task records' test/task_repository_database_test.dart
+          grep -q 'injects every frozen role field' test/task_prompt_composer_test.dart
       - name: Package prepared Flutter source for implementation work
         shell: bash
         run: |
