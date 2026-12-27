@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../data/task_draft_repository.dart';
 import 'task_context_resolver.dart';
 
@@ -102,7 +104,7 @@ typedef TaskMemberInvoker = Future<String> Function({
   required TaskExecutionCancellationToken cancellationToken,
 });
 
-typedef TaskExecutionListener = void Function(TaskExecutionSnapshot snapshot);
+typedef TaskExecutionListener = FutureOr<void> Function(TaskExecutionSnapshot snapshot);
 
 class TaskExecutionEngine {
   Future<TaskExecutionSnapshot> execute({
@@ -126,7 +128,9 @@ class TaskExecutionEngine {
           members: List.unmodifiable(results),
         );
 
-    void publish() => onUpdate?.call(snapshot());
+    Future<void> publish() async {
+      await onUpdate?.call(snapshot());
+    }
 
     if (assignments.isEmpty) {
       return TaskExecutionSnapshot(
@@ -140,12 +144,12 @@ class TaskExecutionEngine {
       final assignment = assignments[index];
       if (cancellationToken.isCancelled) {
         results[index] = results[index].copyWith(status: TaskMemberRunStatus.cancelled);
-        publish();
+        await publish();
         return;
       }
 
       results[index] = results[index].copyWith(status: TaskMemberRunStatus.running);
-      publish();
+      await publish();
 
       try {
         final role = assignment.roleSnapshot;
@@ -180,8 +184,10 @@ class TaskExecutionEngine {
           error: cancellationToken.isCancelled ? null : _safeError(error),
         );
       }
-      publish();
+      await publish();
     }
+
+    await publish();
 
     if (task.mode == '顺序执行') {
       for (var index = 0; index < assignments.length; index++) {
