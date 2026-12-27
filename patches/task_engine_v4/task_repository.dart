@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
-import '../../lib/data/app_database.dart';
+import 'app_database.dart';
 
 class TaskParticipantDraft {
   const TaskParticipantDraft({
