@@ -146,7 +146,16 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
           if (_loadingProfiles)
             const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()))
           else if (_section == 0) ...[
-            _SectionTitle(title: '模型成员', trailing: TextButton(onPressed: _addMember, child: const Text('添加成员'))),
+            _SectionTitle(
+              title: '模型成员',
+              trailing: TextButton.icon(
+                onPressed: _addMember,
+                icon: const Icon(CupertinoIcons.plus, size: 15),
+                label: const Text('添加成员'),
+              ),
+            ),
+            const Text('每位成员对应一个模型身份，并拥有独立的持续单聊入口。', style: TextStyle(fontSize: 12, color: _muted)),
+            const SizedBox(height: 14),
             if (_members.isEmpty)
               const _EmptyPanel(icon: CupertinoIcons.person_2, title: '还没有模型成员', detail: '先添加并测试 API 配置，再创建模型成员。')
             else
@@ -154,7 +163,16 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _MemberCard(member: m, onDelete: () => _deleteMember(m)),
               )),
-            _SectionTitle(title: 'API 配置', trailing: TextButton(onPressed: _addProfile, child: const Text('添加配置'))),
+            _SectionTitle(
+              title: 'API 配置',
+              trailing: TextButton.icon(
+                onPressed: _addProfile,
+                icon: const Icon(CupertinoIcons.plus, size: 15),
+                label: const Text('添加配置'),
+              ),
+            ),
+            const Text('集中保存供应商连接信息，同一份凭证可以供多个成员共享。', style: TextStyle(fontSize: 12, color: _muted)),
+            const SizedBox(height: 14),
             if (_profiles.isEmpty)
               const _EmptyPanel(icon: CupertinoIcons.link, title: '尚未配置 API', detail: '一个 API 配置可以供多个模型成员共享。')
             else
