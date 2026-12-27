@@ -354,11 +354,11 @@ class ArchiveView extends StatelessWidget {
       ),
       const SectionHeading('内容分类'),
       Surface(padding: EdgeInsets.zero, child: Column(children: [
-        _ArchiveRow(icon: CupertinoIcons.doc_text, title: '文档与报告', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无归档文档。')))),
+        _ArchiveRow(icon: CupertinoIcons.doc_text, title: '文档与报告', count: '0 项'),
         const Divider(height: 1, indent: 64, color: line),
-        _ArchiveRow(icon: CupertinoIcons.folder, title: '文件资料', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无归档文件。')))),
+        _ArchiveRow(icon: CupertinoIcons.folder, title: '文件资料', count: '0 项'),
         const Divider(height: 1, indent: 64, color: line),
-        _ArchiveRow(icon: CupertinoIcons.clock, title: '历史记录', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无历史记录。')))),
+        _ArchiveRow(icon: CupertinoIcons.clock, title: '历史记录', count: '0 项'),
       ])),
       const SectionHeading('最近归档', trailing: Text('RECENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: muted, fontWeight: FontWeight.w600))),
       const Surface(
@@ -376,12 +376,16 @@ class ArchiveView extends StatelessWidget {
 }
 
 class _ArchiveRow extends StatelessWidget {
-  const _ArchiveRow({required this.icon, required this.title, required this.count, required this.onTap});
+  const _ArchiveRow({required this.icon, required this.title, required this.count});
   final IconData icon;
   final String title, count;
-  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), leading: Icon(icon, color: muted), title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)), trailing: Row(mainAxisSize: MainAxisSize.min, children: [Text(count, style: const TextStyle(fontSize: 12, color: muted)), const SizedBox(width: 8), const Icon(CupertinoIcons.chevron_right, size: 14, color: muted)]), onTap: onTap);
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    leading: Icon(icon, color: muted),
+    title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
+    trailing: Text(count, style: const TextStyle(fontSize: 12, color: muted)),
+  );
 }
 
 class SettingsView extends StatelessWidget {
