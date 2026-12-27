@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model_office/data/task_draft_repository.dart';
 import 'package:model_office/features/tasks/task_context_resolver.dart';
@@ -119,5 +121,31 @@ void main() {
 
     expect(result.status, TaskRunStatus.failed);
     expect(result.members, isEmpty);
+  });
+
+  test('execution awaits durable progress listener before invoking a member', () async {
+    final gate = Completer<void>();
+    var invoked = false;
+    final execution = TaskExecutionEngine().execute(
+      task: task(),
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: ({required assignment, required prompt, required cancellationToken}) async {
+        invoked = true;
+        return '完成';
+      },
+      onUpdate: (snapshot) async {
+        if (snapshot.members.single.status == TaskMemberRunStatus.pending) {
+          await gate.future;
+        }
+      },
+    );
+
+    await Future<void>.delayed(Duration.zero);
+    expect(invoked, isFalse);
+    gate.complete();
+    final result = await execution;
+    expect(invoked, isTrue);
+    expect(result.status, TaskRunStatus.completed);
   });
 }
