@@ -218,6 +218,18 @@ class TaskRepository {
     await _event(tx, taskId, sequence, type, occurredAt, payload);
   }
 
+  Future<Map<String, Object?>> roleSnapshot(String participantId) async {
+    final rows = await database.all(
+      'role_snapshots',
+      where: 'participant_id=?',
+      args: [participantId],
+    );
+    if (rows.length != 1) {
+      throw StateError('任务参与成员必须且只能关联一份冻结角色快照');
+    }
+    return rows.single;
+  }
+
   Future<List<Map<String, Object?>>> participants(String taskId) =>
       database.all('task_participants', where: 'task_id=?', args: [taskId], order: 'execution_order ASC');
   Future<List<Map<String, Object?>>> runs(String taskId) =>
