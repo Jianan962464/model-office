@@ -56,10 +56,12 @@ class _SettingsTile extends StatelessWidget {
 }
 
 class _SettingsSurface extends StatelessWidget {
-  const _SettingsSurface({required this.child});
+  const _SettingsSurface({required this.child, this.padding = EdgeInsets.zero});
   final Widget child;
+  final EdgeInsets padding;
   @override
   Widget build(BuildContext context) => Container(
+    padding: padding,
     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: _line), boxShadow: const [BoxShadow(color: Color(0x070D2848), blurRadius: 18, offset: Offset(0, 5))]),
     child: Material(color: Colors.transparent, child: child),
   );
@@ -68,8 +70,8 @@ class _SettingsSectionHeading extends StatelessWidget {
   const _SettingsSectionHeading(this.title, {super.key});
   final String title;
   @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.fromLTRB(2, 24, 2, 12),
-    child: Text('管理与偏好', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 24, 2, 12),
+    child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: _ink)),
   );
 }
