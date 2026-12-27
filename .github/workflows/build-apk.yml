@@ -113,6 +113,9 @@ jobs:
           set -euo pipefail
           test -s patches/task_engine_v4/task_repository_database_test.dart
           cp patches/task_engine_v4/task_repository_database_test.dart test/task_repository_database_test.dart
+          mkdir -p lib/services
+          cp patches/task_engine_v4/task_prompt_composer.dart lib/services/task_prompt_composer.dart
+          test -s lib/services/task_prompt_composer.dart
           cp patches/task_engine_v4/task_prompt_composer_test.dart test/task_prompt_composer_test.dart
           grep -q 'createAndExecuteTask' lib/state/app_controller.dart
           grep -q 'markRunStarted' lib/data/task_repository.dart
@@ -189,7 +192,7 @@ jobs:
           COUNT=$(find android/app/src/main/res -type f -name 'ic_launcher.png' | wc -l)
           echo "Generated launcher icon files: $COUNT"
           test "$COUNT" -ge 4
-      - run: flutter analyze --no-fatal-infos
+      - run: flutter analyze --no-fatal-infos lib test
       - run: flutter test
       - name: Build APK using current CI signing
         run: flutter build apk --release
