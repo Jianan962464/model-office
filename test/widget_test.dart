@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model_office/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('V2 shell exposes exactly four primary destinations', (tester) async {
     await tester.pumpWidget(const ModelOfficeApp());
     expect(find.text('会话'), findsOneWidget);
