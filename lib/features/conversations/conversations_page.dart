@@ -27,7 +27,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     backgroundColor: _canvas,
     body: SafeArea(bottom: false, child: CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 24, 20, 22),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('会话', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7, color: _ink)),
@@ -77,14 +77,24 @@ class _ConversationsPageState extends State<ConversationsPage> {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 42),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(26), border: Border.all(color: _line), boxShadow: const [BoxShadow(color: Color(0x070D2848), blurRadius: 20, offset: Offset(0, 6))]),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), border: Border.all(color: _line), boxShadow: const [BoxShadow(color: Color(0x070D2848), blurRadius: 18, offset: Offset(0, 5))]),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Container(width: 66, height: 66, decoration: BoxDecoration(color: const Color(0xFFEAF0FF), borderRadius: BorderRadius.circular(22)), child: const Icon(CupertinoIcons.chat_bubble_2, size: 27, color: _blue)),
             const SizedBox(height: 17),
             Text(_search.text.isNotEmpty ? '没有找到匹配会话' : _kind == ConversationKind.single ? '还没有单聊' : _kind == ConversationKind.group ? '还没有群聊' : '还没有会话', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
             const SizedBox(height: 7),
-            Text(_search.text.isNotEmpty ? '试试其他关键词。' : '添加模型成员后，可以直接进入成员的唯一单聊，也可以组织多人群聊。', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, height: 1.65, color: _muted)),
+            Text(
+              _search.text.isNotEmpty
+                  ? '试试缩短关键词，或检查成员名称。'
+                  : _kind == ConversationKind.single
+                      ? '添加模型成员后，从成员入口进入对应的持续单聊。'
+                      : _kind == ConversationKind.group
+                          ? '群聊创建后，成员讨论与主持人总结会集中显示在这里。'
+                          : '添加模型成员并开始交流后，单聊与群聊都会汇集在这里。',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, height: 1.65, color: _muted),
+            ),
             const SizedBox(height: 20),
             OutlinedButton.icon(onPressed: _showCreateMenu, icon: const Icon(CupertinoIcons.plus, size: 16), label: const Text('新建会话'), style: OutlinedButton.styleFrom(foregroundColor: _blue, side: const BorderSide(color: Color(0xFFDCE6FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12))),
           ]),

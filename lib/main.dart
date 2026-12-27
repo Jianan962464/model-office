@@ -143,7 +143,7 @@ class PageScaffold extends StatelessWidget {
   Widget build(BuildContext context) => CustomScrollView(
     slivers: [
       SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w700, letterSpacing: -.7, color: ink)),
@@ -193,14 +193,6 @@ class HomeView extends StatelessWidget {
     subtitle: '一个清晰、安静的多模型协作空间。',
     children: [
       _WorkspaceHero(onOpenConversations: onOpenConversations, onOpenTasks: onOpenTasks),
-      const SectionHeading('空间概览'),
-      Row(children: const [
-        Expanded(child: _MetricCard(value: '—', label: '模型成员', icon: CupertinoIcons.person_2)),
-        SizedBox(width: 10),
-        Expanded(child: _MetricCard(value: '—', label: '进行中任务', icon: CupertinoIcons.list_bullet)),
-        SizedBox(width: 10),
-        Expanded(child: _MetricCard(value: '—', label: '近期会话', icon: CupertinoIcons.bubble_left)),
-      ]),
       const SectionHeading('工作空间'),
       Surface(padding: EdgeInsets.zero, child: Column(children: [
         _QuickRow(icon: CupertinoIcons.chat_bubble_2, title: '会话', detail: '与单个成员交流，或发起群聊讨论', onTap: onOpenConversations),

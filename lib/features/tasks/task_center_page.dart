@@ -168,7 +168,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     backgroundColor: _canvas,
     body: SafeArea(bottom: false, child: CustomScrollView(slivers: [
       SliverToBoxAdapter(child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 24, 20, 22),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('任务', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -.7, color: _ink)),
@@ -223,9 +223,29 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
               const SizedBox(height: 17),
               Text(_filter == 2 ? '暂无执行中的任务' : _filter == 3 ? '暂无已完成任务' : '从一个清晰目标开始', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _ink)),
               const SizedBox(height: 7),
-              const Text('创建任务草稿，描述目标与预期产出。成员配置完成后，再分配任务角色并启动执行。', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, height: 1.65, color: _muted)),
-              const SizedBox(height: 20),
-              OutlinedButton.icon(onPressed: _createDraft, icon: const Icon(CupertinoIcons.plus, size: 16), label: const Text('新建任务草稿'), style: OutlinedButton.styleFrom(foregroundColor: _blue, side: const BorderSide(color: Color(0xFFDCE6FA)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12))),
+              Text(
+                _filter == 2
+                    ? '当前没有正在执行的任务。新建任务草稿并完成成员分配后，即可启动协作。'
+                    : _filter == 3
+                        ? '已完成的任务与交付物会在后续记录接入后集中呈现。'
+                        : '先描述目标与预期产出，再配置成员职责。确认分工后即可启动协作。',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, height: 1.65, color: _muted),
+              ),
+              if (_filter < 2) ...[
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: _createDraft,
+                  icon: const Icon(CupertinoIcons.plus, size: 16),
+                  label: const Text('新建任务草稿'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _blue,
+                    side: const BorderSide(color: Color(0xFFDCE6FA)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  ),
+                ),
+              ],
             ]),
           ),
         )),
