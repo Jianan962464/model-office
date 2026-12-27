@@ -255,24 +255,24 @@ class _TaskComposerState extends State<_TaskComposer> {
     top: false,
     child: Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
-      padding: EdgeInsets.fromLTRB(22, 12, 22, MediaQuery.viewInsetsOf(context).bottom + 22),
+      padding: EdgeInsets.fromLTRB(24, 14, 24, MediaQuery.viewInsetsOf(context).bottom + 24),
       decoration: const BoxDecoration(color: _canvas, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(color: const Color(0xFFD7DDE7), borderRadius: BorderRadius.circular(4)))),
+        Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: const Color(0xFFD7DDE7), borderRadius: BorderRadius.circular(4)))),
         const SizedBox(height: 22),
-        const Text('新建任务草稿', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: _ink)),
+        const Text('新建任务草稿', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: _ink)),
         const SizedBox(height: 6),
         const Text('先定义任务目标，成员与任务角色在下一步分配。', style: TextStyle(fontSize: 12, color: _muted)),
         const SizedBox(height: 22),
         const _Label('任务名称'),
         TextField(controller: _title, keyboardType: TextInputType.text, decoration: _decoration('例如：竞品研究与策略评估')),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         const _Label('任务目标与要求'),
         TextField(controller: _goal, keyboardType: TextInputType.multiline, minLines: 4, maxLines: 6, decoration: _decoration('描述背景、要解决的问题和期望交付物')),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         const _Label('执行方式'),
         DropdownButtonFormField<String>(value: _mode, decoration: _decoration('选择执行方式'), items: const ['并行协作', '顺序执行'].map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(), onChanged: (v) => setState(() => _mode = v ?? _mode)),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         const _Label('首个任务角色模板'),
         DropdownButtonFormField<String>(value: _role, decoration: _decoration('选择任务内职责'), items: [...TaskRolePresets.all.map((item) => item.name), '自定义角色'].map((x) => DropdownMenuItem(value: x, child: Text(x))).toList(), onChanged: (v) => setState(() => _role = v ?? _role)),
         if (_role == '自定义角色') ...[
@@ -595,4 +595,4 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _ink)));
 }
-InputDecoration _decoration(String hint) => InputDecoration(hintText: hint, hintStyle: const TextStyle(fontSize: 12, color: Color(0xFFAAB3C0)), filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15), border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _line)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _line)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _blue, width: 1.3)));
+InputDecoration _decoration(String hint) => InputDecoration(hintText: hint, hintStyle: const TextStyle(fontSize: 12, color: Color(0xFFAAB3C0)), filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17), border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: _line)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: _line)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: _blue, width: 1.3)));
