@@ -618,8 +618,28 @@ class _DraftCard extends StatelessWidget {
         Text('成员：${draft.assignments.length} 位', style: const TextStyle(fontSize: 10, color: _muted)),
       ]),
       if (progress != null) ...[
-        const SizedBox(height: 8),
-        Text('已完成 ${progress!.completedCount} / ${progress!.members.length} · 失败 ${progress!.failedCount}', style: const TextStyle(fontSize: 11, color: _muted)),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: Text(
+              '已完成 ${progress!.completedCount} / ${progress!.members.length}',
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _ink),
+            ),
+          ),
+          Text('失败 ${progress!.failedCount}', style: const TextStyle(fontSize: 10, color: _muted)),
+        ]),
+        const SizedBox(height: 7),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: LinearProgressIndicator(
+            value: progress!.members.isEmpty
+                ? 0
+                : (progress!.completedCount + progress!.failedCount) / progress!.members.length,
+            minHeight: 5,
+            backgroundColor: const Color(0xFFEDF1F6),
+            valueColor: const AlwaysStoppedAnimation<Color>(_blue),
+          ),
+        ),
       ],
       const SizedBox(height: 8),
       Row(children: [
