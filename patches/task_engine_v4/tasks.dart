@@ -10,7 +10,7 @@ class TasksPage extends StatelessWidget{
   final c=context.watch<AppController>();
   return Column(children:[pageTitle('任务',action:IconButton(onPressed:()=>_create(context),icon:const Icon(Icons.add))),
    Expanded(child:ListView(padding:const EdgeInsets.fromLTRB(18,4,18,18),children:c.tasks.map((t)=>Card(margin:const EdgeInsets.only(bottom:9),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(17),side:const BorderSide(color:Color(0xFFE9EDF2))),child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:4),
-    leading:const Icon(Icons.assignment_outlined),title:Text(t.title),subtitle:Text('\${t.status} · \${t.prompt}',maxLines:1,overflow:TextOverflow.ellipsis),
+    leading:const Icon(Icons.assignment_outlined),title:Text(t.title),subtitle:Text('${t.status} · ${t.prompt}',maxLines:1,overflow:TextOverflow.ellipsis),
     trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>TaskDetail(task:t)))))).toList()))
   ]);
  }
@@ -44,11 +44,11 @@ class _TaskDetailState extends State<TaskDetail>{
  @override Widget build(BuildContext context){
   final c=context.watch<AppController>();final rows=c.results[widget.task.id]??[];
   return Scaffold(appBar:AppBar(title:Text(widget.task.title)),body:ListView(padding:const EdgeInsets.all(16),children:[
-   Text('状态：\${widget.task.status}',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:12),
+   Text('状态：${widget.task.status}',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:12),
    const Text('任务目标',style:TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(widget.task.prompt),
    const SizedBox(height:18),const Text('成员结果',style:TextStyle(fontWeight:FontWeight.bold)),
    ...rows.map((r)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Text('\${r.memberName} · \${r.status}',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(r.content)
+    Text('${r.memberName} · ${r.status}',style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(r.content)
    ]))))
   ]));
  }
