@@ -312,32 +312,6 @@ class _QuietIcon extends StatelessWidget {
   );
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.value, required this.label, required this.icon});
-  final String value, label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 76,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: line),
-      boxShadow: const [BoxShadow(color: Color(0x060D2848), blurRadius: 14, offset: Offset(0, 4))],
-    ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      Icon(icon, size: 15, color: muted),
-      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Text(value, style: const TextStyle(fontSize: 18, height: 1, fontWeight: FontWeight.w700, color: ink)),
-        const SizedBox(width: 5),
-        Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9, color: muted))),
-      ]),
-    ]),
-  );
-}
-
 class _QuickRow extends StatelessWidget {
   const _QuickRow({required this.icon, required this.title, required this.detail, required this.onTap});
   final IconData icon;
