@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/task_draft_repository.dart';
 import '../../data/model_member_repository.dart';
+import 'task_context_resolver.dart';
 import '../../data/model_member_repository.dart';
 
 const _ink = Color(0xFF17243A);
@@ -136,7 +137,7 @@ class _TaskComposerState extends State<_TaskComposer> {
   String _mode = '并行协作';
   String _role = '研究分析';
   final _customResponsibilities = TextEditingController();
-  final _customScope = TextEditingController(text: '仅查看任务目标与共享资料');
+  String _customScopeValue = 'task_and_shared_sources';
   final _customOutput = TextEditingController(text: '结构化报告');
   final _customProhibitions = TextEditingController();
   final _customCollaboration = TextEditingController();
@@ -146,7 +147,7 @@ class _TaskComposerState extends State<_TaskComposer> {
   final _customProhibitions = TextEditingController();
   final _customCollaboration = TextEditingController();
   @override
-  void dispose() { _title.dispose(); _goal.dispose(); _customResponsibilities.dispose(); _customScope.dispose(); _customOutput.dispose(); _customProhibitions.dispose(); _customCollaboration.dispose(); super.dispose(); }
+  void dispose() { _title.dispose(); _goal.dispose(); _customResponsibilities.dispose(); _customOutput.dispose(); _customProhibitions.dispose(); _customCollaboration.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => SafeArea(
     top: false,
@@ -178,7 +179,7 @@ class _TaskComposerState extends State<_TaskComposer> {
           TextField(controller: _customResponsibilities, keyboardType: TextInputType.multiline, minLines: 2, maxLines: 4, decoration: _decoration('说明该角色负责完成什么')),
           const SizedBox(height: 12),
           const _Label('可查看的上下文范围'),
-          TextField(controller: _customScope, keyboardType: TextInputType.text, decoration: _decoration('例如：仅任务目标与共享资料')),
+          DropdownButtonFormField<String>(initialValue: _customScopeValue, decoration: _decoration('选择允许读取的上下文'), items: TaskContextResolver.scopes.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(), onChanged: (value) => setState(() => _customScopeValue = value ?? _customScopeValue)),
           const SizedBox(height: 12),
           const _Label('产出格式'),
           TextField(controller: _customOutput, keyboardType: TextInputType.text, decoration: _decoration('例如：结论、证据、风险清单')),
@@ -200,7 +201,7 @@ class _TaskComposerState extends State<_TaskComposer> {
                     id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
                     name: '自定义角色',
                     responsibilities: _customResponsibilities.text.trim(),
-                    contextScope: _customScope.text.trim(),
+                    contextScope: _customScopeValue,
                     outputFormat: _customOutput.text.trim(),
                     prohibitions: _customProhibitions.text.trim(),
                     collaborationRules: _customCollaboration.text.trim(),
