@@ -5,6 +5,7 @@ import 'package:model_office/data/app_database.dart';
 import 'package:model_office/data/task_repository.dart';
 import 'package:model_office/models/entities.dart';
 import 'package:model_office/services/model_api.dart';
+import 'package:model_office/services/task_prompt_composer.dart';
 
 class AppController extends ChangeNotifier {
   AppController(this.db,this.api);
@@ -206,9 +207,15 @@ class AppController extends ChangeNotifier {
         runId: runId, startedAt: startedAt);
       try {
         final profile = apis.firstWhere((item) => item.id == member.apiId);
+        // Always compose from the immutable role snapshot created with this task.
+        final roleSnapshot = await repository.roleSnapshot(participantId);
+        final messages = TaskPromptComposer.compose(
+          taskPrompt: task.prompt,
+          roleSnapshot: roleSnapshot,
+        );
         final answer = await api.complete(
           api: profile, member: member,
-          messages: [{'role': 'user', 'content': task.prompt}],
+          messages: messages,
           onChunk: (_) {});
         final finishedAt = DateTime.now().millisecondsSinceEpoch;
         await repository.recordRunSuccess(
