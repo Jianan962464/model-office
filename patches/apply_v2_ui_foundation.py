@@ -202,11 +202,25 @@ class _MainShellState extends State<MainShell> {
             body: SafeArea(child: SettingsPage()),
           )),
         ),
-        child: const Icon(CupertinoIcons.gearshape),
+        child: const Icon(Icons.settings_rounded),
       ) : null,
     );
   }
 }
+
+Widget pageTitle(String title, {Widget? action}) => Padding(
+  padding: const EdgeInsets.fromLTRB(20, 18, 16, 14),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Expanded(child: Text(title, style: const TextStyle(
+        fontSize: 24, height: 1.2, fontWeight: FontWeight.w700,
+        letterSpacing: -0.35, color: Color(0xFF17233D),
+      ))),
+      if (action != null) action,
+    ],
+  ),
+);
 """
 (screens / "shell.dart").write_text(shell)
 
