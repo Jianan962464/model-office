@@ -224,11 +224,11 @@ class ArchiveView extends StatelessWidget {
     subtitle: '沉淀重要结论、交付物与历史记录。',
     children: const [
       Surface(padding: EdgeInsets.zero, child: Column(children: [
-        _ArchiveRow(icon: CupertinoIcons.doc_text, title: '文档与报告', count: '0 项'),
+        _ArchiveRow(icon: CupertinoIcons.doc_text, title: '文档与报告', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无归档文档。')))),
         Divider(height: 1, indent: 58, color: line),
-        _ArchiveRow(icon: CupertinoIcons.folder, title: '文件资料', count: '0 项'),
+        _ArchiveRow(icon: CupertinoIcons.folder, title: '文件资料', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无归档文件。')))),
         Divider(height: 1, indent: 58, color: line),
-        _ArchiveRow(icon: CupertinoIcons.clock, title: '历史记录', count: '0 项'),
+        _ArchiveRow(icon: CupertinoIcons.clock, title: '历史记录', count: '0 项', onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('暂无历史记录。')))),
       ])),
       SizedBox(height: 24),
       _EmptyState(icon: CupertinoIcons.archivebox, title: '档案空间已就绪', detail: '任务交付物与重要会话内容将在这里归档。'),
@@ -237,11 +237,12 @@ class ArchiveView extends StatelessWidget {
 }
 
 class _ArchiveRow extends StatelessWidget {
-  const _ArchiveRow({required this.icon, required this.title, required this.count});
+  const _ArchiveRow({required this.icon, required this.title, required this.count, required this.onTap});
   final IconData icon;
   final String title, count;
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), leading: Icon(icon, color: muted), title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)), trailing: Row(mainAxisSize: MainAxisSize.min, children: [Text(count, style: const TextStyle(fontSize: 12, color: muted)), const SizedBox(width: 8), const Icon(CupertinoIcons.chevron_right, size: 14, color: muted)]));
+  Widget build(BuildContext context) => ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), leading: Icon(icon, color: muted), title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink)), trailing: Row(mainAxisSize: MainAxisSize.min, children: [Text(count, style: const TextStyle(fontSize: 12, color: muted)), const SizedBox(width: 8), const Icon(CupertinoIcons.chevron_right, size: 14, color: muted)]), onTap: onTap);
 }
 
 class _EmptyState extends StatelessWidget {
@@ -266,9 +267,9 @@ class SettingsView extends StatelessWidget {
       Surface(padding: EdgeInsets.zero, child: Column(children: [
         _SettingsTile(icon: CupertinoIcons.person_2, title: '成员管理', subtitle: '管理成员、API 配置与模型', onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const MemberManagementPage()))),
         const Divider(height: 1, indent: 62, color: line),
-        const _SettingsTile(icon: CupertinoIcons.paintbrush, title: '外观', subtitle: '浅色、深色与显示偏好'),
+        _SettingsTile(icon: CupertinoIcons.paintbrush, title: '外观', subtitle: '浅色、深色与显示偏好', onTap: () => showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(title: const Text('外观设置'), content: const Text('当前版本使用浅色 Calm Workspace 主题。深色主题将在后续版本接入。'), actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('知道了'))]))),
         const Divider(height: 1, indent: 62, color: line),
-        const _SettingsTile(icon: CupertinoIcons.info_circle, title: '关于 Model Office', subtitle: '版本与项目信息'),
+        _SettingsTile(icon: CupertinoIcons.info_circle, title: '关于 Model Office', subtitle: '版本与项目信息', onTap: () => showAboutDialog(context: context, applicationName: 'Model Office', applicationVersion: '2.0.0', applicationLegalese: 'Calm Workspace · Multi-model collaboration')),
       ])),
     ]),
   );
