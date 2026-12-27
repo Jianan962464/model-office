@@ -61,11 +61,15 @@ void main() {
     http.Request? capturedRequest;
     final client = OpenAICompatibleClient(client: MockClient((request) async {
       capturedRequest = request;
-      return http.Response(jsonEncode({
-        'choices': [
-          {'message': {'content': '  已完成分析。  '}}
-        ],
-      }), 200);
+      return http.Response.bytes(
+        utf8.encode(jsonEncode({
+          'choices': [
+            {'message': {'content': '  已完成分析。  '}}
+          ],
+        })),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
     }));
 
     final answer = await client.chatCompletion(
