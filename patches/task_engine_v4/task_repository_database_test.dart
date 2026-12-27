@@ -13,7 +13,7 @@ void main() {
 
   Future<String> createLegacyV1Database() async {
     final dir = await Directory.systemTemp.createTemp('model_office_migration_');
-    final path = '\${dir.path}/legacy.db';
+    final path = '${dir.path}/legacy.db';
     final legacy = await sqflite.openDatabase(path, version: 1, onCreate: (db, _) async {
       await db.execute('CREATE TABLE members(id TEXT PRIMARY KEY)');
       await db.execute('''CREATE TABLE tasks(
@@ -48,7 +48,7 @@ void main() {
 
   test('creates v4 task records and persists participant run lifecycle', () async {
     final dir = await Directory.systemTemp.createTemp('model_office_v4_');
-    final database = AppDatabase.forTesting('\${dir.path}/fresh.db');
+    final database = AppDatabase.forTesting('${dir.path}/fresh.db');
     final db = await database.db;
     await db.insert('members', {
       'id':'member-1','api_id':'api-1','name':'Research Model','model_id':'model-x',
