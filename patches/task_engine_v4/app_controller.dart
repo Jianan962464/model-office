@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
-import '../data/app_database.dart';
-import '../data/task_repository.dart';
-import '../models/entities.dart';
-import '../services/model_api.dart';
+import 'package:model_office/data/app_database.dart';
+import 'package:model_office/data/task_repository.dart';
+import 'package:model_office/models/entities.dart';
+import 'package:model_office/services/model_api.dart';
 
 class AppController extends ChangeNotifier {
   AppController(this.db,this.api);
