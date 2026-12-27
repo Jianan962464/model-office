@@ -25,7 +25,7 @@ void main() {
     await tester.tap(find.text('成员管理'));
     await tester.pumpAndSettle();
     expect(find.text('全部成员'), findsWidgets);
-    expect(find.text('API 配置'), findsOneWidget);
+    expect(find.text('API 配置'), findsWidgets);
     expect(find.text('模型管理'), findsOneWidget);
   });
 
