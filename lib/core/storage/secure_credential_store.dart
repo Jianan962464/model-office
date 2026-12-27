@@ -6,17 +6,30 @@ class SecureCredentialStore {
 
   final FlutterSecureStorage _storage;
 
-  String _key(String profileId) => 'model_office.api_profile.$profileId';
+  String _profileKey(String profileId) => 'model_office.api_profile.$profileId';
+  String _memberKey(String memberId) => 'model_office.member.$memberId';
 
   Future<void> saveApiKey(String profileId, String apiKey) async {
-    await _storage.write(key: _key(profileId), value: apiKey);
+    await _storage.write(key: _profileKey(profileId), value: apiKey);
   }
 
   Future<String?> readApiKey(String profileId) {
-    return _storage.read(key: _key(profileId));
+    return _storage.read(key: _profileKey(profileId));
   }
 
   Future<void> deleteApiKey(String profileId) {
-    return _storage.delete(key: _key(profileId));
+    return _storage.delete(key: _profileKey(profileId));
+  }
+
+  Future<void> saveMemberApiKey(String memberId, String apiKey) {
+    return _storage.write(key: _memberKey(memberId), value: apiKey);
+  }
+
+  Future<String?> readMemberApiKey(String memberId) {
+    return _storage.read(key: _memberKey(memberId));
+  }
+
+  Future<void> deleteMemberApiKey(String memberId) {
+    return _storage.delete(key: _memberKey(memberId));
   }
 }
