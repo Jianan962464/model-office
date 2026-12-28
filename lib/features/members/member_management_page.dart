@@ -6,15 +6,61 @@ import '../../core/theme/app_theme.dart';
 import '../../data/api_profile_repository.dart';
 import '../../data/model_member_repository.dart';
 
-/// Official OpenAI-compatible Base URLs for the built-in vendor presets.
-/// Selecting a preset fills the Base URL; the user only pastes the API Key.
-const _vendorBaseUrls = <String, String>{
-  'OpenAI': 'https://api.openai.com/v1',
-  'DeepSeek': 'https://api.deepseek.com',
-  '硅基流动': 'https://api.siliconflow.cn/v1',
-  '智谱 AI': 'https://open.bigmodel.cn/api/paas/v4',
-  '通义千问': 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+/// Built-in vendor preset: official OpenAI-compatible Base URL plus an
+/// optional default model. Selecting a preset fills URL, name (when empty)
+/// and default model; the user only pastes the API Key to save. Fetching
+/// models afterwards corrects the default if it is not in the fetched list.
+class _VendorPreset {
+  const _VendorPreset({required this.baseUrl, this.defaultModel});
+  final String baseUrl;
+  final String? defaultModel;
+}
+
+const _vendorPresets = <String, _VendorPreset>{
+  'dl.new': _VendorPreset(
+      baseUrl: 'https://api.dl.new/v1',
+      defaultModel: 'deepseek/deepseek-v4.1-flash-1214'),
+  'DeepSeek 官方': _VendorPreset(
+      baseUrl: 'https://api.deepseek.com/v1', defaultModel: 'deepseek-chat'),
+  'GLM 智谱': _VendorPreset(
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      defaultModel: 'glm-4-flash'),
+  'Kimi 月之暗面': _VendorPreset(
+      baseUrl: 'https://api.moonshot.cn/v1', defaultModel: 'moonshot-v1-8k'),
+  'OpenRouter': _VendorPreset(
+      baseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/free'),
+  'Groq': _VendorPreset(
+      baseUrl: 'https://api.groq.com/openai/v1',
+      defaultModel: 'llama-3.3-70b-versatile'),
+  'SiliconFlow 硅基流动': _VendorPreset(
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      defaultModel: 'deepseek-ai/DeepSeek-V3'),
+  'AMD Token Factory': _VendorPreset(
+      baseUrl: 'https://developer.amd.com.cn/radeon/api/v1',
+      defaultModel: 'Qwen3.8-27B'),
+  'OpenAI': _VendorPreset(baseUrl: 'https://api.openai.com/v1'),
+  '通义千问': _VendorPreset(
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1'),
 };
+
+/// Vendor option with no preset values; nothing is auto-filled.
+const _customVendor = '自定义';
+
+/// Vendor names saved by older versions, mapped to current preset names so
+/// editing an old profile selects a valid dropdown item instead of erroring.
+const _legacyVendorNames = <String, String>{
+  '硅基流动': 'SiliconFlow 硅基流动',
+  '智谱 AI': 'GLM 智谱',
+  'DeepSeek': 'DeepSeek 官方',
+  'OpenAI 兼容接口': _customVendor,
+};
+
+String _normalizeVendor(String vendor) {
+  final normalized = _legacyVendorNames[vendor] ?? vendor;
+  return _vendorPresets.containsKey(normalized) || normalized == _customVendor
+      ? normalized
+      : _customVendor;
+}
 
 class _ApiProfileDraft {
   const _ApiProfileDraft({required this.profile, required this.apiKey});
@@ -294,7 +340,7 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
   final _url = TextEditingController();
   final _key = TextEditingController();
   final _client = OpenAICompatibleClient();
-  String _vendor = 'OpenAI 兼容接口';
+  String _vendor = _customVendor;
   bool _testing = false;
   String? _testMessage;
   bool _testPassed = false;
@@ -307,7 +353,7 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
     final existing = widget.existing;
     if (existing != null) {
       _name.text = existing.name;
-      _vendor = existing.vendor;
+      _vendor = _normalizeVendor(existing.vendor);
       _url.text = existing.baseUrl;
       _key.text = widget.existingKey ?? '';
       _fetchedModels = existing.availableModels;
@@ -365,10 +411,17 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
   Widget build(BuildContext context) => _EditorSheet(
         title: widget.existing == null ? '添加 API 配置' : '编辑 API 配置',
         subtitle:
-            '测试连接并拉取模型后保存。API Key 明文输入、单独存入 Android 安全存储；清空 Key 保存即删除已存 Key。',
+            '选择预置供应商后填入 API Key 即可保存，也可先测试连接并拉取模型。API Key 明文输入、单独存入 Android 安全存储；清空 Key 保存即删除已存 Key。',
         saveLabel: '保存 API 配置',
+        // A preset fills name, Base URL and default model, so filling only
+        // the Key is enough to save; custom vendors still save after a
+        // passed connection test (or when editing an existing profile).
         saveEnabled: _name.text.trim().isNotEmpty &&
-            (_testPassed || widget.existing != null),
+            _url.text.trim().isNotEmpty &&
+            (_testPassed ||
+                widget.existing != null ||
+                (_vendorPresets.containsKey(_vendor) &&
+                    _key.text.trim().isNotEmpty)),
         onSave: () {
           final profile = ApiProfileConfig(
             id: widget.existing?.id ??
@@ -388,21 +441,18 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
           DropdownButtonFormField<String>(
             initialValue: _vendor,
             decoration: appInputDecoration('选择供应商'),
-            items: const [
-              'OpenAI 兼容接口',
-              'OpenAI',
-              'DeepSeek',
-              '硅基流动',
-              '智谱 AI',
-              '通义千问',
-              '自定义'
-            ].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            items: [..._vendorPresets.keys, _customVendor]
+                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                .toList(),
             onChanged: (v) => setState(() {
               _vendor = v ?? _vendor;
-              final presetUrl = _vendorBaseUrls[_vendor];
-              if (presetUrl != null) _url.text = presetUrl;
-              if (_name.text.trim().isEmpty && presetUrl != null) {
-                _name.text = _vendor;
+              final preset = _vendorPresets[_vendor];
+              if (preset != null) {
+                _url.text = preset.baseUrl;
+                if (_name.text.trim().isEmpty) _name.text = _vendor;
+                _defaultModel = preset.defaultModel;
+                // Models fetched from the previous vendor no longer apply.
+                _fetchedModels = [];
               }
               _testPassed = false;
               _testMessage = null;
@@ -420,8 +470,6 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
           TextField(
               controller: _url,
               keyboardType: TextInputType.text,
-              autocorrect: false,
-              enableSuggestions: false,
               onChanged: (_) => setState(() {
                     _testPassed = false;
                     _testMessage = null;
@@ -432,8 +480,6 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
           TextField(
             controller: _key,
             keyboardType: TextInputType.text,
-            autocorrect: false,
-            enableSuggestions: false,
             onChanged: (_) => setState(() {
               _testPassed = false;
               _testMessage = null;
@@ -470,6 +516,11 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
           if (_testMessage != null) ...[
             const SizedBox(height: 10),
             _StatusLine(success: _testPassed, text: _testMessage!),
+          ],
+          if (_fetchedModels.isEmpty && _defaultModel != null) ...[
+            const SizedBox(height: 14),
+            Text('默认模型：$_defaultModel（测试连接拉取模型后可改选）',
+                style: const TextStyle(fontSize: 11, color: muted)),
           ],
           if (_fetchedModels.isNotEmpty) ...[
             const SizedBox(height: 20),
@@ -718,8 +769,6 @@ class _MemberEditorState extends State<_MemberEditor> {
           TextField(
               controller: _model,
               keyboardType: TextInputType.text,
-              autocorrect: false,
-              enableSuggestions: false,
               onChanged: (_) => setState(() {
                     _modelTestPassed = false;
                     _status = null;
@@ -728,54 +777,56 @@ class _MemberEditorState extends State<_MemberEditor> {
           const SizedBox(height: 8),
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 10),
-              title: const Text('高级设置（可选）',
-                  style: TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
-              subtitle: const Text('为该成员单独覆盖 Base URL 或 API Key',
-                  style: TextStyle(fontSize: 11, color: muted)),
-              children: [
-                const FieldLabel('独立 Base URL'),
-                TextField(
-                    controller: _baseUrlOverride,
-                    keyboardType: TextInputType.text,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onChanged: (_) => setState(() {
-                          _modelTestPassed = false;
-                          _status = null;
-                        }),
-                    decoration: appInputDecoration('留空则继承 API 配置')),
-                const SizedBox(height: 14),
-                const FieldLabel('独立 API Key'),
-                TextField(
-                    controller: _apiKeyOverride,
-                    keyboardType: TextInputType.text,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onChanged: (_) => setState(() {
-                          _modelTestPassed = false;
-                          _status = null;
-                        }),
-                    decoration: appInputDecoration('留空则继承 API 配置').copyWith(
-                        suffixIcon: _apiKeyOverride.text.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: '删除已填 Key',
-                                onPressed: () => setState(() {
-                                      _apiKeyOverride.clear();
-                                      _modelTestPassed = false;
-                                      _status = null;
-                                    }),
-                                icon: const Icon(
-                                    CupertinoIcons.clear_circled_solid,
-                                    color: muted)))),
-                const SizedBox(height: 8),
-                const Text('独立 API Key 同样保存在 Android 安全存储中，不会写入普通成员资料。',
-                    style: TextStyle(fontSize: 11, color: muted, height: 1.5)),
-              ],
+            // Transparent Material so the tile's ListTile ink is not hidden
+            // by the editor sheet's DecoratedBox background.
+            child: Material(
+              type: MaterialType.transparency,
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 10),
+                title: const Text('高级设置（可选）',
+                    style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
+                subtitle: const Text('为该成员单独覆盖 Base URL 或 API Key',
+                    style: TextStyle(fontSize: 11, color: muted)),
+                children: [
+                  const FieldLabel('独立 Base URL'),
+                  TextField(
+                      controller: _baseUrlOverride,
+                      keyboardType: TextInputType.text,
+                      onChanged: (_) => setState(() {
+                            _modelTestPassed = false;
+                            _status = null;
+                          }),
+                      decoration: appInputDecoration('留空则继承 API 配置')),
+                  const SizedBox(height: 14),
+                  const FieldLabel('独立 API Key'),
+                  TextField(
+                      controller: _apiKeyOverride,
+                      keyboardType: TextInputType.text,
+                      onChanged: (_) => setState(() {
+                            _modelTestPassed = false;
+                            _status = null;
+                          }),
+                      decoration: appInputDecoration('留空则继承 API 配置').copyWith(
+                          suffixIcon: _apiKeyOverride.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: '删除已填 Key',
+                                  onPressed: () => setState(() {
+                                        _apiKeyOverride.clear();
+                                        _modelTestPassed = false;
+                                        _status = null;
+                                      }),
+                                  icon: const Icon(
+                                      CupertinoIcons.clear_circled_solid,
+                                      color: muted)))),
+                  const SizedBox(height: 8),
+                  const Text('独立 API Key 同样保存在 Android 安全存储中，不会写入普通成员资料。',
+                      style:
+                          TextStyle(fontSize: 11, color: muted, height: 1.5)),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 14),
