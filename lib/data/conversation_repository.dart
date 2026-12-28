@@ -1,0 +1,283 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum ConversationType { single, group }
+
+/// One message in a conversation. [senderId] is [ChatMessage.userSenderId]
+/// for the user, otherwise the model member id. Sender name is snapshotted
+/// so history stays readable after a member is renamed or deleted.
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.senderId,
+    required this.senderName,
+    required this.content,
+    required this.createdAtMillis,
+    this.isError = false,
+    this.isHostSummary = false,
+  });
+
+  static const userSenderId = 'user';
+
+  final String id;
+  final String senderId;
+  final String senderName;
+  final String content;
+  final int createdAtMillis;
+
+  /// A failed member reply, kept in history so the failure is visible and
+  /// copyable instead of silently dropped. Excluded from model context.
+  final bool isError;
+
+  /// A host summary produced by one member over the group transcript.
+  /// Original member messages are never replaced by it.
+  final bool isHostSummary;
+
+  bool get isUser => senderId == userSenderId;
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'senderId': senderId,
+        'senderName': senderName,
+        'content': content,
+        'createdAtMillis': createdAtMillis,
+        'isError': isError,
+        'isHostSummary': isHostSummary,
+      };
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
+        id: json['id'] as String,
+        senderId: json['senderId'] as String,
+        senderName: json['senderName'] as String? ?? '',
+        content: json['content'] as String? ?? '',
+        createdAtMillis: json['createdAtMillis'] as int? ?? 0,
+        isError: json['isError'] as bool? ?? false,
+        isHostSummary: json['isHostSummary'] as bool? ?? false,
+      );
+}
+
+class Conversation {
+  const Conversation({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.memberIds,
+    required this.messages,
+    required this.createdAtMillis,
+    required this.updatedAtMillis,
+  });
+
+  final String id;
+  final ConversationType type;
+  final String title;
+  final List<String> memberIds;
+  final List<ChatMessage> messages;
+  final int createdAtMillis;
+  final int updatedAtMillis;
+
+  bool get isGroup => type == ConversationType.group;
+  ChatMessage? get lastMessage => messages.isEmpty ? null : messages.last;
+
+  Conversation copyWith({
+    String? title,
+    List<String>? memberIds,
+    List<ChatMessage>? messages,
+    int? updatedAtMillis,
+  }) =>
+      Conversation(
+        id: id,
+        type: type,
+        title: title ?? this.title,
+        memberIds: memberIds ?? this.memberIds,
+        messages: messages ?? this.messages,
+        createdAtMillis: createdAtMillis,
+        updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
+      );
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'type': type.name,
+        'title': title,
+        'memberIds': memberIds,
+        'messages': messages.map((item) => item.toJson()).toList(),
+        'createdAtMillis': createdAtMillis,
+        'updatedAtMillis': updatedAtMillis,
+      };
+
+  factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
+        id: json['id'] as String,
+        type: ConversationType.values.firstWhere(
+          (value) => value.name == json['type'],
+          orElse: () => ConversationType.single,
+        ),
+        title: json['title'] as String? ?? '',
+        memberIds: (json['memberIds'] as List?)?.whereType<String>().toList() ??
+            const [],
+        messages: (json['messages'] as List? ?? const [])
+            .whereType<Map>()
+            .map(
+                (item) => ChatMessage.fromJson(Map<String, dynamic>.from(item)))
+            .toList(),
+        createdAtMillis: json['createdAtMillis'] as int? ?? 0,
+        updatedAtMillis: json['updatedAtMillis'] as int? ?? 0,
+      );
+}
+
+class ConversationRepository {
+  static const _storageKey = 'model_office.conversations.v1';
+
+  /// Serializes read-modify-write cycles so parallel group replies
+  /// appending at the same time cannot overwrite each other.
+  Future<void> _writeQueue = Future<void>.value();
+  static int _idCounter = 0;
+
+  static String newId(String prefix) =>
+      '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
+
+  Future<List<Conversation>> loadConversations() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      final conversations = decoded
+          .whereType<Map>()
+          .map((item) => Conversation.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+      conversations
+          .sort((a, b) => b.updatedAtMillis.compareTo(a.updatedAtMillis));
+      return conversations;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<Conversation?> loadConversation(String conversationId) async {
+    for (final conversation in await loadConversations()) {
+      if (conversation.id == conversationId) return conversation;
+    }
+    return null;
+  }
+
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    final result = _writeQueue.then((_) => operation());
+    _writeQueue = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<void> _persist(List<Conversation> conversations) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+        _storageKey, jsonEncode(conversations.map((c) => c.toJson()).toList()));
+  }
+
+  /// The one persistent single chat for a member: returns the existing
+  /// conversation when there is one, otherwise creates it. A member never
+  /// gets a second single chat.
+  Future<Conversation> ensureSingleChat({
+    required String memberId,
+    required String memberName,
+  }) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        for (final conversation in conversations) {
+          if (conversation.type == ConversationType.single &&
+              conversation.memberIds.length == 1 &&
+              conversation.memberIds.single == memberId) {
+            if (conversation.title == memberName) return conversation;
+            // Member renamed since the chat was created: retitle so the
+            // list and chat header never show a stale name.
+            final retitled = conversation.copyWith(title: memberName);
+            await _persist(conversations
+                .map((c) => c.id == retitled.id ? retitled : c)
+                .toList());
+            return retitled;
+          }
+        }
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final created = Conversation(
+          id: newId('single'),
+          type: ConversationType.single,
+          title: memberName,
+          memberIds: [memberId],
+          messages: const [],
+          createdAtMillis: now,
+          updatedAtMillis: now,
+        );
+        await _persist([created, ...conversations]);
+        return created;
+      });
+
+  Future<Conversation> createGroup({
+    required String title,
+    required List<String> memberIds,
+  }) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final created = Conversation(
+          id: newId('group'),
+          type: ConversationType.group,
+          title: title,
+          memberIds: List.of(memberIds),
+          messages: const [],
+          createdAtMillis: now,
+          updatedAtMillis: now,
+        );
+        await _persist([created, ...conversations]);
+        return created;
+      });
+
+  /// Appends one message and returns the updated conversation, or null
+  /// when the conversation no longer exists.
+  Future<Conversation?> appendMessage(
+          String conversationId, ChatMessage message) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        Conversation? updated;
+        final next = conversations.map((conversation) {
+          if (conversation.id != conversationId) return conversation;
+          updated = conversation.copyWith(
+            messages: [...conversation.messages, message],
+            updatedAtMillis: message.createdAtMillis,
+          );
+          return updated!;
+        }).toList();
+        if (updated == null) return null;
+        await _persist(next);
+        return updated;
+      });
+
+  Future<void> deleteConversation(String conversationId) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        await _persist(
+            conversations.where((c) => c.id != conversationId).toList());
+      });
+
+  /// Member cleanup: the member's single chat is deleted and the member is
+  /// removed from every group roster. Group history keeps the sender name
+  /// snapshot, so past replies stay attributed.
+  Future<void> deleteForMember(String memberId) => _serialized(() async {
+        final conversations = await loadConversations();
+        final next = <Conversation>[];
+        for (final conversation in conversations) {
+          if (conversation.type == ConversationType.single &&
+              conversation.memberIds.contains(memberId)) {
+            continue;
+          }
+          if (conversation.isGroup &&
+              conversation.memberIds.contains(memberId)) {
+            next.add(conversation.copyWith(
+              memberIds:
+                  conversation.memberIds.where((id) => id != memberId).toList(),
+            ));
+          } else {
+            next.add(conversation);
+          }
+        }
+        await _persist(next);
+      });
+}

@@ -8,6 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/theme/app_theme.dart';
+import 'data/conversation_repository.dart';
+import 'data/task_draft_repository.dart';
+import 'data/task_execution_repository.dart';
+import 'features/conversations/chat_page.dart';
+import 'features/tasks/task_execution_engine.dart';
 
 export 'core/theme/app_theme.dart'
     show PageScaffold, SectionHeading, Surface, blue, canvas, ink, line, muted;
@@ -40,16 +45,27 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int selected = 0;
+
+  /// Bumped on every tab selection so each page reloads real data
+  /// instead of keeping its first-build state in the IndexedStack.
+  int _refreshTick = 0;
+
+  void _select(int index) => setState(() {
+        selected = index;
+        _refreshTick++;
+      });
+
   @override
   Widget build(BuildContext context) {
     final pages = [
       HomeView(
-          onOpenConversations: () => setState(() => selected = 1),
-          onOpenTasks: () => setState(() => selected = 2),
-          onOpenArchive: () => setState(() => selected = 3)),
-      const ConversationsPage(),
-      const TaskCenterPage(),
-      const ArchiveView(),
+          refreshTick: _refreshTick,
+          onOpenConversations: () => _select(1),
+          onOpenTasks: () => _select(2),
+          onOpenArchive: () => _select(3)),
+      ConversationsPage(refreshTick: _refreshTick),
+      TaskCenterPage(refreshTick: _refreshTick),
+      ArchiveView(refreshTick: _refreshTick),
     ];
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
@@ -95,8 +111,7 @@ class _AppShellState extends State<AppShell> {
                       indicatorColor: blue.withValues(alpha: .11),
                       labelBehavior:
                           NavigationDestinationLabelBehavior.alwaysShow,
-                      onDestinationSelected: (v) =>
-                          setState(() => selected = v),
+                      onDestinationSelected: _select,
                       destinations: const [
                         NavigationDestination(
                             icon: Icon(CupertinoIcons.square_grid_2x2),
@@ -127,15 +142,103 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-class HomeView extends StatelessWidget {
+class _RecentItem {
+  const _RecentItem(
+      {required this.icon,
+      required this.title,
+      required this.detail,
+      required this.timeMillis,
+      required this.onTap});
+  final IconData icon;
+  final String title;
+  final String detail;
+  final int timeMillis;
+  final VoidCallback onTap;
+}
+
+class HomeView extends StatefulWidget {
   const HomeView(
       {super.key,
+      this.refreshTick = 0,
       required this.onOpenConversations,
       required this.onOpenTasks,
       required this.onOpenArchive});
+  final int refreshTick;
   final VoidCallback onOpenConversations;
   final VoidCallback onOpenTasks;
   final VoidCallback onOpenArchive;
+  @override
+  State<HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends State<HomeView> {
+  List<_RecentItem> _recent = [];
+  bool _loadingRecent = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecent();
+  }
+
+  @override
+  void didUpdateWidget(HomeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) _loadRecent();
+  }
+
+  /// Real recent activity: latest conversations and task executions,
+  /// merged by time. No seeded entries.
+  Future<void> _loadRecent() async {
+    final results = await Future.wait([
+      ConversationRepository().loadConversations(),
+      TaskExecutionRepository().loadAllSnapshots(),
+      TaskDraftRepository().loadDrafts(),
+    ]);
+    if (!mounted) return;
+    final conversations = results[0] as List<Conversation>;
+    final snapshots = results[1] as List<TaskExecutionSnapshot>;
+    final drafts = results[2] as List<TaskDraftRecord>;
+    final draftTitles = {for (final d in drafts) d.id: d.title};
+    final items = <_RecentItem>[
+      for (final c in conversations.where((c) => c.messages.isNotEmpty))
+        _RecentItem(
+          icon: c.isGroup
+              ? CupertinoIcons.person_2
+              : CupertinoIcons.chat_bubble_2,
+          title: c.isGroup ? '${c.title}（群聊）' : c.title,
+          detail: c.lastMessage!.isUser
+              ? '我：${c.lastMessage!.content}'
+              : '${c.lastMessage!.senderName}：${c.lastMessage!.content}',
+          timeMillis: c.updatedAtMillis,
+          onTap: () async {
+            await Navigator.of(context).push(CupertinoPageRoute(
+                builder: (_) => ChatPage(conversationId: c.id)));
+            await _loadRecent();
+          },
+        ),
+      for (final snapshot in snapshots)
+        _RecentItem(
+          icon: CupertinoIcons.checkmark_seal,
+          title: draftTitles[snapshot.taskId] ?? '已删除的任务草稿',
+          detail: '任务${switch (snapshot.status) {
+            TaskRunStatus.completed => '已完成',
+            TaskRunStatus.partial => '部分完成',
+            TaskRunStatus.failed => '已失败',
+            TaskRunStatus.cancelled => '已取消',
+            TaskRunStatus.running => '执行中'
+          }}'
+              ' · 完成 ${snapshot.completedCount}/${snapshot.members.length}'
+              '${snapshot.failedCount > 0 ? ' · 失败 ${snapshot.failedCount}' : ''}',
+          timeMillis: snapshot.updatedAtMillis,
+          onTap: widget.onOpenTasks,
+        ),
+    ]..sort((a, b) => b.timeMillis.compareTo(a.timeMillis));
+    setState(() {
+      _recent = items.take(5).toList();
+      _loadingRecent = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => PageScaffold(
@@ -143,8 +246,8 @@ class HomeView extends StatelessWidget {
         subtitle: '一个清晰、安静的多模型协作空间。',
         children: [
           _WorkspaceHero(
-              onOpenConversations: onOpenConversations,
-              onOpenTasks: onOpenTasks),
+              onOpenConversations: widget.onOpenConversations,
+              onOpenTasks: widget.onOpenTasks),
           const SectionHeading('工作空间'),
           Surface(
               padding: EdgeInsets.zero,
@@ -153,19 +256,19 @@ class HomeView extends StatelessWidget {
                     icon: CupertinoIcons.chat_bubble_2,
                     title: '会话',
                     detail: '与单个成员交流，或发起群聊讨论',
-                    onTap: onOpenConversations),
+                    onTap: widget.onOpenConversations),
                 const Divider(height: 1, indent: 68, color: line),
                 _QuickRow(
                     icon: CupertinoIcons.checkmark_seal,
                     title: '任务中心',
                     detail: '拆分目标、分配角色并追踪执行',
-                    onTap: onOpenTasks),
+                    onTap: widget.onOpenTasks),
                 const Divider(height: 1, indent: 68, color: line),
                 _QuickRow(
                     icon: CupertinoIcons.archivebox,
                     title: '档案',
                     detail: '集中查看沉淀的内容与交付物',
-                    onTap: onOpenArchive),
+                    onTap: widget.onOpenArchive),
               ])),
           const SectionHeading('最近动态',
               trailing: Text('RECENT',
@@ -174,30 +277,72 @@ class HomeView extends StatelessWidget {
                       letterSpacing: 1.1,
                       color: muted,
                       fontWeight: FontWeight.w600))),
-          const Surface(
-            padding: EdgeInsets.symmetric(horizontal: 18, vertical: 22),
-            child: Row(children: [
-              IconBadge(
-                  icon: CupertinoIcons.waveform_path,
-                  background: quietTint,
-                  foreground: Color(0xFF7C91B4)),
-              SizedBox(width: 13),
-              Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Text('动态将在这里汇集',
-                        style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: ink)),
-                    SizedBox(height: 4),
-                    Text('会话与任务产生的关键进展，会按时间整理。',
-                        style:
-                            TextStyle(fontSize: 11, height: 1.5, color: muted)),
-                  ])),
-            ]),
-          ),
+          if (_loadingRecent)
+            const Surface(
+              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_recent.isEmpty)
+            const Surface(
+              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+              child: Row(children: [
+                IconBadge(
+                    icon: CupertinoIcons.waveform_path,
+                    background: quietTint,
+                    foreground: Color(0xFF7C91B4)),
+                SizedBox(width: 13),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text('还没有动态',
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: ink)),
+                      SizedBox(height: 4),
+                      Text('开始一次会话或执行一个任务后，进展会按时间出现在这里。',
+                          style: TextStyle(
+                              fontSize: 11, height: 1.5, color: muted)),
+                    ])),
+              ]),
+            )
+          else
+            Surface(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                for (var i = 0; i < _recent.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 68, color: line),
+                  ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                    leading: IconBadge(
+                        icon: _recent[i].icon,
+                        size: 38,
+                        background: const Color(0xFFF0F4FA),
+                        foreground: ink),
+                    title: Row(children: [
+                      Expanded(
+                        child: Text(_recent[i].title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: ink)),
+                      ),
+                      Text(formatChatTime(_recent[i].timeMillis),
+                          style: const TextStyle(fontSize: 10, color: muted)),
+                    ]),
+                    subtitle: Text(_recent[i].detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11, color: muted)),
+                    onTap: _recent[i].onTap,
+                  ),
+                ],
+              ]),
+            ),
         ],
       );
 }

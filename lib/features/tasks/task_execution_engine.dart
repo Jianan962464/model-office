@@ -66,11 +66,15 @@ class TaskExecutionSnapshot {
     required this.taskId,
     required this.status,
     required this.members,
+    this.updatedAtMillis = 0,
   });
 
   final String taskId;
   final TaskRunStatus status;
   final List<TaskMemberRunResult> members;
+
+  /// Last state transition time; 0 for snapshots saved before v2.2.0.
+  final int updatedAtMillis;
 
   int get completedCount => members
       .where((item) => item.status == TaskMemberRunStatus.completed)
@@ -82,6 +86,7 @@ class TaskExecutionSnapshot {
         'taskId': taskId,
         'status': status.name,
         'members': members.map((item) => item.toJson()).toList(),
+        'updatedAtMillis': updatedAtMillis,
       };
 
   factory TaskExecutionSnapshot.fromJson(Map<String, dynamic> json) =>
@@ -97,6 +102,7 @@ class TaskExecutionSnapshot {
                   Map<String, dynamic>.from(item),
                 ))
             .toList(growable: false),
+        updatedAtMillis: json['updatedAtMillis'] as int? ?? 0,
       );
 }
 
@@ -118,29 +124,89 @@ class TaskExecutionEngine {
     TaskExecutionListener? onUpdate,
   }) async {
     final assignments = task.assignments;
-    var results = assignments
+    final results = assignments
         .map((assignment) => TaskMemberRunResult(
               assignment: assignment,
               status: TaskMemberRunStatus.pending,
             ))
         .toList(growable: true);
-
-    TaskExecutionSnapshot snapshot() => TaskExecutionSnapshot(
-          taskId: task.id,
-          status: _overallStatus(results, cancellationToken.isCancelled),
-          members: List.unmodifiable(results),
-        );
-
-    Future<void> publish() async {
-      await onUpdate?.call(snapshot());
-    }
-
     if (assignments.isEmpty) {
       return TaskExecutionSnapshot(
         taskId: task.id,
         status: TaskRunStatus.failed,
         members: const [],
+        updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
       );
+    }
+    return _run(
+      task: task,
+      results: results,
+      indices: List.generate(assignments.length, (i) => i),
+      availableContext: availableContext,
+      invokeMember: invokeMember,
+      cancellationToken: cancellationToken,
+      onUpdate: onUpdate,
+    );
+  }
+
+  /// Re-runs only the failed members of a previous snapshot (or the one
+  /// member named by [memberId] when given). Completed members keep their
+  /// original output untouched; retried members start from a clean
+  /// pending state so a stale error never survives a success.
+  Future<TaskExecutionSnapshot> retryMembers({
+    required TaskDraftRecord task,
+    required TaskExecutionSnapshot previous,
+    String? memberId,
+    required List<TaskContextItem> availableContext,
+    required TaskMemberInvoker invokeMember,
+    required TaskExecutionCancellationToken cancellationToken,
+    TaskExecutionListener? onUpdate,
+  }) async {
+    final results = List<TaskMemberRunResult>.of(previous.members);
+    final indices = <int>[];
+    for (var i = 0; i < results.length; i++) {
+      final member = results[i];
+      final wanted = memberId != null
+          ? member.assignment.memberId == memberId
+          : member.status == TaskMemberRunStatus.failed;
+      if (wanted && member.status != TaskMemberRunStatus.completed) {
+        results[i] = TaskMemberRunResult(
+            assignment: member.assignment, status: TaskMemberRunStatus.pending);
+        indices.add(i);
+      }
+    }
+    if (indices.isEmpty) return previous;
+    return _run(
+      task: task,
+      results: results,
+      indices: indices,
+      availableContext: availableContext,
+      invokeMember: invokeMember,
+      cancellationToken: cancellationToken,
+      onUpdate: onUpdate,
+    );
+  }
+
+  Future<TaskExecutionSnapshot> _run({
+    required TaskDraftRecord task,
+    required List<TaskMemberRunResult> results,
+    required List<int> indices,
+    required List<TaskContextItem> availableContext,
+    required TaskMemberInvoker invokeMember,
+    required TaskExecutionCancellationToken cancellationToken,
+    TaskExecutionListener? onUpdate,
+  }) async {
+    final assignments = results.map((r) => r.assignment).toList();
+
+    TaskExecutionSnapshot snapshot() => TaskExecutionSnapshot(
+          taskId: task.id,
+          status: _overallStatus(results, cancellationToken.isCancelled),
+          members: List.unmodifiable(results),
+          updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+        );
+
+    Future<void> publish() async {
+      await onUpdate?.call(snapshot());
     }
 
     Future<void> runAt(int index) async {
@@ -197,11 +263,11 @@ class TaskExecutionEngine {
     await publish();
 
     if (task.mode == '顺序执行') {
-      for (var index = 0; index < assignments.length; index++) {
+      for (final index in indices) {
         await runAt(index);
       }
     } else {
-      await Future.wait(List.generate(assignments.length, runAt));
+      await Future.wait(indices.map(runAt));
     }
 
     return snapshot();

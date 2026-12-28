@@ -2,18 +2,43 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../data/conversation_repository.dart';
+import '../../data/model_member_repository.dart';
+import 'chat_page.dart';
 
-enum ConversationKind { all, single, group }
+enum _Filter { all, single, group }
 
 class ConversationsPage extends StatefulWidget {
-  const ConversationsPage({super.key});
+  const ConversationsPage({super.key, this.refreshTick = 0});
+
+  /// Bumped by the shell each time the tab is selected, so the list
+  /// reloads instead of showing what was true at first build.
+  final int refreshTick;
+
   @override
   State<ConversationsPage> createState() => _ConversationsPageState();
 }
 
 class _ConversationsPageState extends State<ConversationsPage> {
-  ConversationKind _kind = ConversationKind.all;
+  final _conversations = ConversationRepository();
+  final _membersRepository = ModelMemberRepository();
   final _search = TextEditingController();
+  _Filter _filter = _Filter.all;
+  List<Conversation> _items = [];
+  List<ModelMemberConfig> _members = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(ConversationsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) _load();
+  }
 
   @override
   void dispose() {
@@ -21,89 +46,226 @@ class _ConversationsPageState extends State<ConversationsPage> {
     super.dispose();
   }
 
+  Future<void> _load() async {
+    final results = await Future.wait([
+      _conversations.loadConversations(),
+      _membersRepository.loadMembers(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _items = results[0] as List<Conversation>;
+      _members = results[1] as List<ModelMemberConfig>;
+      _loading = false;
+    });
+  }
+
+  String _memberNames(Conversation conversation) {
+    final byId = {for (final m in _members) m.id: m.name};
+    return conversation.memberIds
+        .map((id) => byId[id])
+        .whereType<String>()
+        .join('、');
+  }
+
+  bool _matches(Conversation conversation, String query) {
+    if (query.isEmpty) return true;
+    final haystack = [
+      conversation.title,
+      _memberNames(conversation),
+      conversation.lastMessage?.content ?? '',
+      conversation.lastMessage?.senderName ?? '',
+    ].join(' ').toLowerCase();
+    return haystack.contains(query);
+  }
+
+  List<Conversation> get _visible {
+    final query = _search.text.trim().toLowerCase();
+    return _items.where((conversation) {
+      final kindMatches = switch (_filter) {
+        _Filter.all => true,
+        _Filter.single => conversation.type == ConversationType.single,
+        _Filter.group => conversation.type == ConversationType.group,
+      };
+      return kindMatches && _matches(conversation, query);
+    }).toList();
+  }
+
+  int _count(_Filter filter) => _items
+      .where((c) => switch (filter) {
+            _Filter.all => true,
+            _Filter.single => c.type == ConversationType.single,
+            _Filter.group => c.type == ConversationType.group,
+          })
+      .length;
+
+  /// Members without a single chat yet, offered as one-tap entries.
+  List<ModelMemberConfig> get _membersWithoutChat {
+    final query = _search.text.trim().toLowerCase();
+    final chatted = _items
+        .where((c) => c.type == ConversationType.single)
+        .expand((c) => c.memberIds)
+        .toSet();
+    return _members
+        .where((m) =>
+            !chatted.contains(m.id) &&
+            (query.isEmpty || m.name.toLowerCase().contains(query)))
+        .toList();
+  }
+
+  Future<void> _openChat(String conversationId) async {
+    await Navigator.of(context).push(CupertinoPageRoute(
+        builder: (_) => ChatPage(conversationId: conversationId)));
+    await _load();
+  }
+
+  Future<void> _openSingle(ModelMemberConfig member) async {
+    final conversation = await _conversations.ensureSingleChat(
+        memberId: member.id, memberName: member.name);
+    if (!mounted) return;
+    await _openChat(conversation.id);
+  }
+
+  Future<void> _createGroup() async {
+    if (_members.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('建群至少需要 2 位成员，请先在「设置 → 成员管理」添加成员。')));
+      return;
+    }
+    final draft = await showModalBottomSheet<_GroupDraft>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _GroupComposer(members: _members),
+    );
+    if (draft == null || !mounted) return;
+    final conversation = await _conversations.createGroup(
+        title: draft.title, memberIds: draft.memberIds);
+    if (!mounted) return;
+    await _openChat(conversation.id);
+  }
+
+  Future<void> _deleteConversation(Conversation conversation) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除「${conversation.title}」？'),
+        content: Text(conversation.isGroup
+            ? '群聊及全部历史记录将被删除，成员本身不受影响。此操作不可恢复。'
+            : '单聊历史记录将被删除，成员本身不受影响；之后可重新开始单聊。此操作不可恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('删除')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _conversations.deleteConversation(conversation.id);
+    await _load();
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: canvas,
-        body: CustomScrollView(slivers: [
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  pageHorizontalPadding, 24, pageHorizontalPadding, 22),
-              child: PageHeader(title: '会话', subtitle: '单聊与群聊，统一收纳在这里。'),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: line),
-                ),
-                child: Row(children: [
-                  const Icon(CupertinoIcons.search, size: 17, color: muted),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      keyboardType: TextInputType.text,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        hintText: '搜索成员或会话内容',
-                        border: InputBorder.none,
-                        hintStyle: TextStyle(fontSize: 12, color: muted),
-                      ),
-                    ),
-                  ),
-                  if (_search.text.isNotEmpty)
-                    IconButton(
-                      onPressed: () {
-                        _search.clear();
-                        setState(() {});
-                      },
-                      icon: const Icon(CupertinoIcons.xmark_circle_fill,
-                          size: 16, color: muted),
-                    ),
-                ]),
+  Widget build(BuildContext context) {
+    final visible = _visible;
+    final starters = _filter == _Filter.group
+        ? const <ModelMemberConfig>[]
+        : _membersWithoutChat;
+    return Scaffold(
+      backgroundColor: canvas,
+      body: CustomScrollView(slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                pageHorizontalPadding, 24, pageHorizontalPadding, 22),
+            child: PageHeader(
+              title: '会话',
+              subtitle: '单聊与群聊，统一收纳在这里。',
+              action: IconButton(
+                tooltip: '新建群聊',
+                onPressed: _createGroup,
+                icon: const Icon(CupertinoIcons.plus, color: ink),
               ),
             ),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  pageHorizontalPadding, 18, pageHorizontalPadding, 0),
-              child: SegmentedControl(children: [
-                SegmentedTab(
-                    label: '全部',
-                    selected: _kind == ConversationKind.all,
-                    onTap: () => setState(() => _kind = ConversationKind.all)),
-                SegmentedTab(
-                    label: '单聊',
-                    selected: _kind == ConversationKind.single,
-                    onTap: () =>
-                        setState(() => _kind = ConversationKind.single)),
-                SegmentedTab(
-                    label: '群聊',
-                    selected: _kind == ConversationKind.group,
-                    onTap: () =>
-                        setState(() => _kind = ConversationKind.group)),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: line),
+              ),
+              child: Row(children: [
+                const Icon(CupertinoIcons.search, size: 17, color: muted),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _search,
+                    keyboardType: TextInputType.text,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      hintText: '搜索成员或会话内容',
+                      border: InputBorder.none,
+                      hintStyle: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ),
+                ),
+                if (_search.text.isNotEmpty)
+                  IconButton(
+                    onPressed: () {
+                      _search.clear();
+                      setState(() {});
+                    },
+                    icon: const Icon(CupertinoIcons.xmark_circle_fill,
+                        size: 16, color: muted),
+                  ),
               ]),
             ),
           ),
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
-              child: SectionHeading(
-                '最近会话',
-                trailing:
-                    Text('0 条', style: TextStyle(fontSize: 11, color: muted)),
-              ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                pageHorizontalPadding, 18, pageHorizontalPadding, 0),
+            child: SegmentedControl(children: [
+              SegmentedTab(
+                  label: '全部 ${_count(_Filter.all)}',
+                  selected: _filter == _Filter.all,
+                  onTap: () => setState(() => _filter = _Filter.all)),
+              SegmentedTab(
+                  label: '单聊 ${_count(_Filter.single)}',
+                  selected: _filter == _Filter.single,
+                  onTap: () => setState(() => _filter = _Filter.single)),
+              SegmentedTab(
+                  label: '群聊 ${_count(_Filter.group)}',
+                  selected: _filter == _Filter.group,
+                  onTap: () => setState(() => _filter = _Filter.group)),
+            ]),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding:
+                const EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
+            child: SectionHeading(
+              '最近会话',
+              trailing: Text('${visible.length} 条',
+                  style: const TextStyle(fontSize: 11, color: muted)),
             ),
           ),
+        ),
+        if (_loading)
+          const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: CircularProgressIndicator()))
+        else if (visible.isEmpty && starters.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: Padding(
@@ -113,21 +275,283 @@ class _ConversationsPageState extends State<ConversationsPage> {
                 icon: CupertinoIcons.chat_bubble_2,
                 title: _search.text.isNotEmpty
                     ? '没有找到匹配会话'
-                    : _kind == ConversationKind.single
+                    : _filter == _Filter.single
                         ? '还没有单聊'
-                        : _kind == ConversationKind.group
+                        : _filter == _Filter.group
                             ? '还没有群聊'
                             : '还没有会话',
                 detail: _search.text.isNotEmpty
                     ? '试试缩短关键词，或检查成员名称。'
-                    : _kind == ConversationKind.single
-                        ? '添加模型成员后，从成员入口进入对应的持续单聊。'
-                        : _kind == ConversationKind.group
-                            ? '群聊创建后，成员讨论与主持人总结会集中显示在这里。'
-                            : '添加模型成员并开始交流后，单聊与群聊都会汇集在这里。',
+                    : _filter == _Filter.group
+                        ? '点右上角 + 选成员建群；群里 @ 成员指定回复，不 @ 全员并行回复，还可请主持人总结。'
+                        : _members.isEmpty
+                            ? '先在「设置 → 成员管理」添加模型成员，再从这里开始单聊或建群。'
+                            : '点下方成员开始单聊，或点右上角 + 新建群聊。',
+                action: _filter == _Filter.group && _search.text.isEmpty
+                    ? OutlinedButton.icon(
+                        onPressed: _createGroup,
+                        icon: const Icon(CupertinoIcons.plus, size: 16),
+                        label: const Text('新建群聊'),
+                        style: OutlinedButton.styleFrom(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 18)),
+                      )
+                    : null,
               ),
             ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 0,
+                pageHorizontalPadding, pageBottomPadding),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                ...visible.map((conversation) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _ConversationRow(
+                        conversation: conversation,
+                        memberNames: _memberNames(conversation),
+                        onTap: () => _openChat(conversation.id),
+                        onLongPress: () => _deleteConversation(conversation),
+                      ),
+                    )),
+                if (starters.isNotEmpty) ...[
+                  const SectionHeading('开始单聊', topPadding: 14),
+                  ...starters.map((member) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Surface(
+                          padding: EdgeInsets.zero,
+                          child: ListTile(
+                            leading: MemberAvatar(name: member.name),
+                            title: Text(member.name,
+                                style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: ink)),
+                            subtitle: Text(
+                                '${member.modelId} · ${member.apiProfileName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 11, color: muted)),
+                            trailing: const Icon(CupertinoIcons.chat_bubble_2,
+                                size: 18, color: blue),
+                            onTap: () => _openSingle(member),
+                          ),
+                        ),
+                      )),
+                ],
+                if (visible.isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text('长按会话可删除（历史记录一并删除）。',
+                        style: TextStyle(fontSize: 11, color: muted)),
+                  ),
+              ]),
+            ),
           ),
-        ]),
-      );
+      ]),
+    );
+  }
+}
+
+class _ConversationRow extends StatelessWidget {
+  const _ConversationRow({
+    required this.conversation,
+    required this.memberNames,
+    required this.onTap,
+    required this.onLongPress,
+  });
+  final Conversation conversation;
+  final String memberNames;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = conversation.lastMessage;
+    final preview = last == null
+        ? '还没有消息，点进去开始聊'
+        : last.isUser
+            ? '我：${last.content}'
+            : '${last.senderName}：${last.content}';
+    return GestureDetector(
+      onLongPress: onLongPress,
+      child: Surface(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          leading: MemberAvatar(
+              name: conversation.title, available: memberNames.isNotEmpty),
+          title: Row(children: [
+            Expanded(
+              child: Text(conversation.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+            ),
+            if (conversation.isGroup)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                    color: iconTint, borderRadius: BorderRadius.circular(7)),
+                child: Text('群聊 ${conversation.memberIds.length} 人',
+                    style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: blue)),
+              ),
+            const SizedBox(width: 8),
+            Text(formatChatTime(conversation.updatedAtMillis),
+                style: const TextStyle(fontSize: 10, color: muted)),
+          ]),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(
+              conversation.isGroup && memberNames.isNotEmpty
+                  ? '$memberNames\n$preview'
+                  : preview,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, height: 1.45, color: muted),
+            ),
+          ),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupDraft {
+  const _GroupDraft({required this.title, required this.memberIds});
+  final String title;
+  final List<String> memberIds;
+}
+
+class _GroupComposer extends StatefulWidget {
+  const _GroupComposer({required this.members});
+  final List<ModelMemberConfig> members;
+  @override
+  State<_GroupComposer> createState() => _GroupComposerState();
+}
+
+class _GroupComposerState extends State<_GroupComposer> {
+  final _title = TextEditingController();
+  final Set<String> _selected = {};
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canCreate = _selected.length >= 2;
+    return SafeArea(
+      top: false,
+      child: Container(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
+        padding: EdgeInsets.fromLTRB(
+            20, 14, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
+        decoration: const BoxDecoration(
+            color: canvas,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        child: SingleChildScrollView(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                    child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                            color: const Color(0xFFD7DDE7),
+                            borderRadius: BorderRadius.circular(4)))),
+                const SizedBox(height: 22),
+                const Text('新建群聊',
+                    style: TextStyle(
+                        fontSize: 24, fontWeight: FontWeight.w700, color: ink)),
+                const SizedBox(height: 6),
+                const Text('至少选 2 位成员。群里 @ 成员指定回复，不 @ 全员并行回复。',
+                    style: TextStyle(fontSize: 12, color: muted)),
+                const SizedBox(height: 22),
+                const FieldLabel('群名称'),
+                TextField(
+                    controller: _title,
+                    keyboardType: TextInputType.text,
+                    onChanged: (_) => setState(() {}),
+                    decoration: appInputDecoration('例如：方案讨论组（留空自动命名）')),
+                const SizedBox(height: 20),
+                FieldLabel('选择成员（已选 ${_selected.length} 位）'),
+                ...widget.members.map((member) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Surface(
+                        padding: EdgeInsets.zero,
+                        child: CheckboxListTile(
+                          value: _selected.contains(member.id),
+                          activeColor: blue,
+                          onChanged: (checked) => setState(() {
+                            if (checked == true) {
+                              _selected.add(member.id);
+                            } else {
+                              _selected.remove(member.id);
+                            }
+                          }),
+                          secondary: MemberAvatar(name: member.name, size: 34),
+                          title: Text(member.name,
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: ink)),
+                          subtitle: Text(
+                              '${member.modelId} · ${member.apiProfileName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  const TextStyle(fontSize: 11, color: muted)),
+                        ),
+                      ),
+                    )),
+                const SizedBox(height: 14),
+                SizedBox(
+                    width: double.infinity,
+                    height: buttonHeight,
+                    child: FilledButton(
+                      onPressed: canCreate
+                          ? () {
+                              final chosen = widget.members
+                                  .where((m) => _selected.contains(m.id))
+                                  .toList();
+                              final title = _title.text.trim().isEmpty
+                                  ? chosen.map((m) => m.name).join('、')
+                                  : _title.text.trim();
+                              Navigator.pop(
+                                  context,
+                                  _GroupDraft(
+                                      title: title,
+                                      memberIds:
+                                          chosen.map((m) => m.id).toList()));
+                            }
+                          : null,
+                      style: FilledButton.styleFrom(
+                          backgroundColor: ink,
+                          disabledBackgroundColor: const Color(0xFFB9C2D0),
+                          shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(buttonRadius))),
+                      child: Text(canCreate
+                          ? '创建群聊（${_selected.length} 位成员）'
+                          : '至少选择 2 位成员'),
+                    )),
+              ]),
+        ),
+      ),
+    );
+  }
 }

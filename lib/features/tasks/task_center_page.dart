@@ -12,7 +12,8 @@ import '../../data/model_member_repository.dart';
 import 'task_context_resolver.dart';
 
 class TaskCenterPage extends StatefulWidget {
-  const TaskCenterPage({super.key});
+  const TaskCenterPage({super.key, this.refreshTick = 0});
+  final int refreshTick;
   @override
   State<TaskCenterPage> createState() => _TaskCenterPageState();
 }
@@ -33,16 +34,60 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     _loadDrafts();
   }
 
+  @override
+  void didUpdateWidget(TaskCenterPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) _loadDrafts();
+  }
+
   Future<void> _loadDrafts() async {
-    final drafts = await _repository.loadDrafts();
+    final results = await Future.wait(
+        [_repository.loadDrafts(), _executionRepository.loadAllSnapshots()]);
     if (!mounted) return;
+    final drafts = results[0] as List<TaskDraftRecord>;
+    final snapshots = results[1] as List<TaskExecutionSnapshot>;
     setState(() {
       _drafts
         ..clear()
         ..addAll(drafts);
+      // Restore last execution state so failed members can be retried
+      // after leaving the page or restarting the app. A task running
+      // right now keeps its live in-memory progress.
+      for (final snapshot in snapshots) {
+        if (!_runningTaskIds.contains(snapshot.taskId)) {
+          _taskProgress[snapshot.taskId] = snapshot;
+        }
+      }
       _loading = false;
     });
   }
+
+  bool _isFinished(TaskDraftRecord draft) {
+    final progress = _taskProgress[draft.id];
+    return progress != null && progress.status != TaskRunStatus.running;
+  }
+
+  bool _isRunning(TaskDraftRecord draft) =>
+      _runningTaskIds.contains(draft.id) ||
+      _taskProgress[draft.id]?.status == TaskRunStatus.running;
+
+  List<TaskDraftRecord> get _visibleDrafts => _drafts.where((draft) {
+        return switch (_filter) {
+          1 => _taskProgress[draft.id] == null,
+          2 => _isRunning(draft),
+          3 => _isFinished(draft),
+          _ => true,
+        };
+      }).toList();
+
+  int _filterCount(int filter) => _drafts.where((draft) {
+        return switch (filter) {
+          1 => _taskProgress[draft.id] == null,
+          2 => _isRunning(draft),
+          3 => _isFinished(draft),
+          _ => true,
+        };
+      }).length;
 
   Future<void> _openAssignment(TaskDraftRecord draft) async {
     await Navigator.of(context).push(MaterialPageRoute(
@@ -51,7 +96,16 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     await _loadDrafts();
   }
 
-  Future<void> _runTask(TaskDraftRecord draft) async {
+  Future<void> _runTask(TaskDraftRecord draft,
+      {String? retryMemberId, bool retryFailed = false}) async {
+    final previous = _taskProgress[draft.id];
+    final isRetry = retryFailed || retryMemberId != null;
+    if (isRetry && previous == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('没有可重试的执行记录，请先启动任务。')),
+      );
+      return;
+    }
     if (draft.assignments.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('请先配置任务角色与成员，再启动执行。')),
@@ -68,25 +122,39 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
     setState(() {
       _runningTaskIds.add(draft.id);
       _cancellationTokens[draft.id] = token;
-      _taskProgress.remove(draft.id);
+      if (!isRetry) _taskProgress.remove(draft.id);
     });
     try {
-      final snapshot = await TaskExecutionEngine().execute(
-        task: draft,
-        availableContext: [
-          TaskContextItem(
-              id: 'task_goal', kind: 'task_goal', content: draft.goal),
-        ],
-        invokeMember: invoker.call,
-        cancellationToken: token,
-        onUpdate: (progress) async {
-          // Persist every state transition, not only the final result. The
-          // repository serializes concurrent member updates.
-          await _executionRepository.saveSnapshot(progress);
-          if (!mounted) return;
-          setState(() => _taskProgress[draft.id] = progress);
-        },
-      );
+      final taskContext = [
+        TaskContextItem(
+            id: 'task_goal', kind: 'task_goal', content: draft.goal),
+      ];
+      Future<void> onUpdate(TaskExecutionSnapshot progress) async {
+        // Persist every state transition, not only the final result. The
+        // repository serializes concurrent member updates.
+        await _executionRepository.saveSnapshot(progress);
+        if (!mounted) return;
+        setState(() => _taskProgress[draft.id] = progress);
+      }
+
+      final engine = TaskExecutionEngine();
+      final snapshot = isRetry
+          ? await engine.retryMembers(
+              task: draft,
+              previous: previous!,
+              memberId: retryMemberId,
+              availableContext: taskContext,
+              invokeMember: invoker.call,
+              cancellationToken: token,
+              onUpdate: onUpdate,
+            )
+          : await engine.execute(
+              task: draft,
+              availableContext: taskContext,
+              invokeMember: invoker.call,
+              cancellationToken: token,
+              onUpdate: onUpdate,
+            );
       await _executionRepository.saveSnapshot(snapshot);
       if (!mounted) return;
       await showDialog<void>(
@@ -114,13 +182,16 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                             ]),
                             const SizedBox(height: 5),
                             if (member.output != null)
-                              SelectableText(member.output!,
+                              CopyableText(member.output!,
                                   style: const TextStyle(
                                       fontSize: 12, height: 1.5))
-                            else if (member.error != null)
-                              Text(member.error!,
+                            else if (member.error != null) ...[
+                              CopyableText(member.error!,
                                   style: const TextStyle(
                                       fontSize: 12, color: Color(0xFFB34A4A))),
+                              const Text('长按可复制完整错误',
+                                  style: TextStyle(fontSize: 10, color: muted)),
+                            ],
                           ],
                         ),
                       ))
@@ -208,19 +279,19 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                     pageHorizontalPadding, 0, pageHorizontalPadding, 0),
                 child: SegmentedControl(children: [
                   SegmentedTab(
-                      label: '全部',
+                      label: '全部 ${_filterCount(0)}',
                       selected: _filter == 0,
                       onTap: () => setState(() => _filter = 0)),
                   SegmentedTab(
-                      label: '草稿',
+                      label: '草稿 ${_filterCount(1)}',
                       selected: _filter == 1,
                       onTap: () => setState(() => _filter = 1)),
                   SegmentedTab(
-                      label: '执行中',
+                      label: '执行中 ${_filterCount(2)}',
                       selected: _filter == 2,
                       onTap: () => setState(() => _filter = 2)),
                   SegmentedTab(
-                      label: '已完成',
+                      label: '已完成 ${_filterCount(3)}',
                       selected: _filter == 3,
                       onTap: () => setState(() => _filter = 3)),
                 ]),
@@ -230,31 +301,36 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: pageHorizontalPadding),
                 child: SectionHeading('任务列表',
-                    trailing: Text('${_drafts.length} 项草稿',
+                    trailing: Text('${_visibleDrafts.length} 项',
                         style: const TextStyle(fontSize: 11, color: muted))),
               )),
               if (_loading)
                 const SliverFillRemaining(
                     hasScrollBody: false,
                     child: Center(child: CircularProgressIndicator()))
-              else if (_drafts.isNotEmpty && (_filter == 0 || _filter == 1))
+              else if (_visibleDrafts.isNotEmpty)
                 SliverPadding(
                     padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 0,
                         pageHorizontalPadding, pageBottomPadding),
                     sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
-                      (context, index) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _DraftCard(
-                              draft: _drafts[index],
-                              onConfigure: () =>
-                                  _openAssignment(_drafts[index]),
-                              onRun: () => _runTask(_drafts[index]),
-                              onCancel: () => _cancelTask(_drafts[index].id),
-                              running:
-                                  _runningTaskIds.contains(_drafts[index].id),
-                              progress: _taskProgress[_drafts[index].id])),
-                      childCount: _drafts.length,
+                      (context, index) {
+                        final draft = _visibleDrafts[index];
+                        return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _DraftCard(
+                                draft: draft,
+                                onConfigure: () => _openAssignment(draft),
+                                onRun: () => _runTask(draft),
+                                onCancel: () => _cancelTask(draft.id),
+                                onRetryFailed: () =>
+                                    _runTask(draft, retryFailed: true),
+                                onRetryMember: (memberId) =>
+                                    _runTask(draft, retryMemberId: memberId),
+                                running: _runningTaskIds.contains(draft.id),
+                                progress: _taskProgress[draft.id]));
+                      },
+                      childCount: _visibleDrafts.length,
                     )))
               else
                 SliverFillRemaining(
@@ -272,8 +348,10 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                         detail: _filter == 2
                             ? '当前没有正在执行的任务。新建任务草稿并完成成员分配后，即可启动协作。'
                             : _filter == 3
-                                ? '已完成的任务与交付物会在后续记录接入后集中呈现。'
-                                : '先描述目标与预期产出，再配置成员职责。确认分工后即可启动协作。',
+                                ? '执行结束的任务（完成、部分完成、失败或取消）会显示在这里，失败成员可直接重试。'
+                                : _filter == 1
+                                    ? '还没有未执行的草稿。新建任务草稿并完成成员分配后，即可启动协作。'
+                                    : '先描述目标与预期产出，再配置成员职责。确认分工后即可启动协作。',
                         action: _filter < 2
                             ? OutlinedButton.icon(
                                 onPressed: _createDraft,
@@ -800,6 +878,8 @@ class _DraftCard extends StatelessWidget {
     required this.onConfigure,
     required this.onRun,
     required this.onCancel,
+    required this.onRetryFailed,
+    required this.onRetryMember,
     required this.running,
     this.progress,
   });
@@ -807,8 +887,30 @@ class _DraftCard extends StatelessWidget {
   final VoidCallback onConfigure;
   final VoidCallback onRun;
   final VoidCallback onCancel;
+  final VoidCallback onRetryFailed;
+  final ValueChanged<String> onRetryMember;
   final bool running;
   final TaskExecutionSnapshot? progress;
+
+  String get _badge {
+    if (running) return '执行中';
+    return switch (progress?.status) {
+      TaskRunStatus.completed => '已完成',
+      TaskRunStatus.partial => '部分完成',
+      TaskRunStatus.failed => '已失败',
+      TaskRunStatus.cancelled => '已取消',
+      TaskRunStatus.running => '执行中',
+      null => '草稿',
+    };
+  }
+
+  String _memberStatus(TaskMemberRunStatus status) => switch (status) {
+        TaskMemberRunStatus.pending => '等待中',
+        TaskMemberRunStatus.running => '执行中',
+        TaskMemberRunStatus.completed => '已完成',
+        TaskMemberRunStatus.failed => '失败',
+        TaskMemberRunStatus.cancelled => '已取消',
+      };
 
   @override
   Widget build(BuildContext context) => Surface(
@@ -826,7 +928,7 @@ class _DraftCard extends StatelessWidget {
                 decoration: BoxDecoration(
                     color: const Color(0xFFF0F3F8),
                     borderRadius: BorderRadius.circular(8)),
-                child: Text(running ? '执行中' : '草稿',
+                child: Text(_badge,
                     style: const TextStyle(fontSize: 10, color: muted))),
           ]),
           const SizedBox(height: 8),
@@ -875,6 +977,63 @@ class _DraftCard extends StatelessWidget {
               ),
             ),
           ],
+          if (progress != null) ...[
+            const SizedBox(height: 10),
+            ...progress!.members.map((member) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: switch (member.status) {
+                                TaskMemberRunStatus.completed =>
+                                  const Color(0xFF3FAE6A),
+                                TaskMemberRunStatus.failed =>
+                                  const Color(0xFFD95D55),
+                                TaskMemberRunStatus.running =>
+                                  const Color(0xFFE8A13D),
+                                _ => const Color(0xFFC3CBD8),
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                    '${member.assignment.memberName} · ${_memberStatus(member.status)}',
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: ink)),
+                                if (member.error != null)
+                                  CopyableText(member.error!,
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          height: 1.45,
+                                          color: Color(0xFFB34A4A))),
+                              ]),
+                        ),
+                        if (!running &&
+                            member.status == TaskMemberRunStatus.failed)
+                          IconButton(
+                            tooltip: '重试 ${member.assignment.memberName}',
+                            onPressed: () =>
+                                onRetryMember(member.assignment.memberId),
+                            icon: const Icon(CupertinoIcons.arrow_clockwise,
+                                size: 17, color: blue),
+                          ),
+                      ]),
+                )),
+          ],
           const SizedBox(height: 8),
           Row(children: [
             TextButton(onPressed: onConfigure, child: const Text('配置角色与成员')),
@@ -885,12 +1044,21 @@ class _DraftCard extends StatelessWidget {
                   style:
                       OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
                   child: const Text('取消任务'))
-            else
+            else ...[
+              if ((progress?.failedCount ?? 0) > 0) ...[
+                OutlinedButton(
+                    onPressed: onRetryFailed,
+                    style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 40)),
+                    child: Text('重试失败成员 (${progress!.failedCount})')),
+                const SizedBox(width: 8),
+              ],
               FilledButton(
                   onPressed: onRun,
                   style: FilledButton.styleFrom(
                       backgroundColor: ink, minimumSize: const Size(0, 40)),
-                  child: const Text('启动任务')),
+                  child: Text(progress == null ? '启动任务' : '重新执行')),
+            ],
           ]),
         ]),
       );

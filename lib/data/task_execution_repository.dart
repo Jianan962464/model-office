@@ -45,6 +45,24 @@ class TaskExecutionRepository {
     }
   }
 
+  /// Every saved execution snapshot, newest first. Feeds the archive
+  /// page and the workspace recent-activity list.
+  Future<List<TaskExecutionSnapshot>> loadAllSnapshots() async {
+    final records = await _loadRaw();
+    final snapshots = <TaskExecutionSnapshot>[];
+    for (final raw in records.values) {
+      if (raw is! Map) continue;
+      try {
+        snapshots.add(
+            TaskExecutionSnapshot.fromJson(Map<String, dynamic>.from(raw)));
+      } catch (_) {
+        // Skip a corrupt record instead of losing the whole archive.
+      }
+    }
+    snapshots.sort((a, b) => b.updatedAtMillis.compareTo(a.updatedAtMillis));
+    return snapshots;
+  }
+
   Future<void> deleteSnapshot(String taskId) async {
     final prefs = await SharedPreferences.getInstance();
     final records = await _loadRaw();

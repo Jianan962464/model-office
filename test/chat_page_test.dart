@@ -1,0 +1,263 @@
+import 'dart:convert';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:model_office/data/conversation_repository.dart';
+import 'package:model_office/data/model_member_repository.dart';
+import 'package:model_office/features/conversations/chat_page.dart';
+import 'package:model_office/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _members = [
+  ModelMemberConfig(
+      id: 'm1',
+      name: '甲',
+      modelId: 'model-a',
+      apiProfileId: 'p1',
+      apiProfileName: '主配置'),
+  ModelMemberConfig(
+      id: 'm2',
+      name: '乙',
+      modelId: 'model-b',
+      apiProfileId: 'p1',
+      apiProfileName: '主配置'),
+];
+
+void _seedMembers() {
+  SharedPreferences.setMockInitialValues({
+    'model_office.model_members.v1':
+        jsonEncode(_members.map((m) => m.toJson()).toList()),
+    'model_office.api_profiles.v1': jsonEncode([
+      {
+        'id': 'p1',
+        'name': '主配置',
+        'vendor': '自定义',
+        'baseUrl': 'https://example.com/v1',
+        'availableModels': ['model-a', 'model-b'],
+        'defaultModel': 'model-a',
+      }
+    ]),
+  });
+  FlutterSecureStorage.setMockInitialValues({});
+}
+
+Future<void> _send(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField).last, text);
+  await tester.pump();
+  await tester.tap(find.byIcon(CupertinoIcons.arrow_up));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+void main() {
+  setUp(_seedMembers);
+
+  testWidgets('single chat sends with history context and persists',
+      (tester) async {
+    final repository = ConversationRepository();
+    final conversation =
+        await repository.ensureSingleChat(memberId: 'm1', memberName: '甲');
+    final captured = <List<Map<String, String>>>[];
+    await tester.pumpWidget(MaterialApp(
+      home: ChatPage(
+        conversationId: conversation.id,
+        replyFn: (member, messages) async {
+          captured.add(messages);
+          return '${member.name}的回复${captured.length}';
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('开始和 甲 对话'), findsOneWidget);
+
+    // Chat input keeps the ordinary keyboard: no secure-keyboard triggers.
+    final field = tester.widget<TextField>(find.byType(TextField).last);
+    expect(field.obscureText, isFalse);
+    expect(field.autocorrect, isNot(isFalse));
+    expect(field.enableSuggestions, isNot(isFalse));
+
+    await _send(tester, '第一问');
+    expect(find.text('第一问'), findsOneWidget);
+    expect(find.text('甲的回复1'), findsOneWidget);
+
+    await _send(tester, '第二问');
+    expect(find.text('甲的回复2'), findsOneWidget);
+    // Second turn carries the first exchange as context.
+    final secondContext = captured[1].map((m) => m['content']).join('\n');
+    expect(secondContext, contains('第一问'));
+    expect(secondContext, contains('甲的回复1'));
+    expect(secondContext, contains('第二问'));
+
+    final persisted = await repository.loadConversation(conversation.id);
+    expect(persisted!.messages.map((m) => m.content),
+        ['第一问', '甲的回复1', '第二问', '甲的回复2']);
+  });
+
+  testWidgets('group @ replies only from mentioned member, no @ all reply',
+      (tester) async {
+    final repository = ConversationRepository();
+    final group =
+        await repository.createGroup(title: '讨论组', memberIds: ['m1', 'm2']);
+    final called = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: ChatPage(
+        conversationId: group.id,
+        replyFn: (member, messages) async {
+          called.add(member.name);
+          return '${member.name}的意见';
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await _send(tester, '@乙 你怎么看');
+    expect(called, ['乙']);
+    expect(find.text('乙的意见'), findsOneWidget);
+    expect(find.text('甲的意见'), findsNothing);
+
+    called.clear();
+    await _send(tester, '大家都说说');
+    expect(called.toSet(), {'甲', '乙'});
+    expect(find.text('甲的意见'), findsOneWidget);
+  });
+
+  testWidgets('host summary appends without replacing original replies',
+      (tester) async {
+    final repository = ConversationRepository();
+    final group =
+        await repository.createGroup(title: '讨论组', memberIds: ['m1', 'm2']);
+    await tester.pumpWidget(MaterialApp(
+      home: ChatPage(
+        conversationId: group.id,
+        replyFn: (member, messages) async {
+          final last = messages.last['content'] ?? '';
+          if (last.contains('主持人总结')) return '共识：先做小范围验证。';
+          return '${member.name}的原始意见';
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _send(tester, '讨论一下');
+    expect(find.text('甲的原始意见'), findsOneWidget);
+    expect(find.text('乙的原始意见'), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.doc_text));
+    await tester.pumpAndSettle();
+    expect(find.text('选择主持人'), findsOneWidget);
+    await tester.tap(find.text('甲').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('主持人总结 · 甲'), findsOneWidget);
+    expect(find.text('共识：先做小范围验证。'), findsOneWidget);
+    // Originals remain.
+    expect(find.text('甲的原始意见'), findsOneWidget);
+    expect(find.text('乙的原始意见'), findsOneWidget);
+    final persisted = await repository.loadConversation(group.id);
+    expect(persisted!.messages.last.isHostSummary, isTrue);
+  });
+
+  testWidgets('failed reply becomes a visible persisted error bubble',
+      (tester) async {
+    final repository = ConversationRepository();
+    final conversation =
+        await repository.ensureSingleChat(memberId: 'm1', memberName: '甲');
+    await tester.pumpWidget(MaterialApp(
+      home: ChatPage(
+        conversationId: conversation.id,
+        replyFn: (member, messages) async =>
+            throw Exception('供应商超时 detail-123'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _send(tester, '在吗');
+    expect(find.textContaining('回复失败'), findsWidgets);
+    expect(find.textContaining('detail-123'), findsOneWidget);
+    final persisted = await repository.loadConversation(conversation.id);
+    expect(persisted!.messages.last.isError, isTrue);
+  });
+
+  testWidgets('member card chat button opens the member single chat',
+      (tester) async {
+    await tester.pumpWidget(const ModelOfficeApp());
+    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('成员管理'));
+    await tester.pumpAndSettle();
+    final chatButton = find.byIcon(CupertinoIcons.chat_bubble_2).first;
+    await tester.ensureVisible(chatButton);
+    await tester.tap(chatButton);
+    await tester.pumpAndSettle();
+    expect(find.text('开始和 甲 对话'), findsOneWidget);
+    expect(find.text('model-a · 主配置'), findsOneWidget);
+  });
+
+  testWidgets('member edit reuses the editor and keeps the member id',
+      (tester) async {
+    await tester.pumpWidget(const ModelOfficeApp());
+    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('成员管理'));
+    await tester.pumpAndSettle();
+    final editButton = find.byIcon(CupertinoIcons.pencil).first;
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑模型成员'), findsOneWidget);
+
+    final nameField = find
+        .descendant(
+            of: find.byType(BottomSheet), matching: find.byType(TextField))
+        .first;
+    expect(tester.widget<TextField>(nameField).controller!.text, '甲');
+    await tester.enterText(nameField, '甲改名');
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, '保存修改');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    // Name-only edit saves without forcing a model retest.
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('甲改名'), findsWidgets);
+
+    final members = await ModelMemberRepository().loadMembers();
+    expect(members.firstWhere((m) => m.id == 'm1').name, '甲改名');
+  });
+
+  testWidgets('conversations tab lists members, counts and search filter',
+      (tester) async {
+    final repository = ConversationRepository();
+    final group =
+        await repository.createGroup(title: '讨论组', memberIds: ['m1', 'm2']);
+    await repository.appendMessage(
+        group.id,
+        const ChatMessage(
+            id: 'x1',
+            senderId: 'm1',
+            senderName: '甲',
+            content: '群里第一条',
+            createdAtMillis: 1000));
+    await tester.pumpWidget(const ModelOfficeApp());
+    await tester.tap(find.text('会话').last);
+    await tester.pumpAndSettle();
+    expect(find.text('全部 1'), findsOneWidget);
+    expect(find.text('群聊 1'), findsOneWidget);
+    expect(find.text('单聊 0'), findsOneWidget);
+    expect(find.text('讨论组'), findsOneWidget);
+    expect(find.textContaining('群里第一条'), findsOneWidget);
+    // Members without a single chat are offered as entries.
+    expect(find.text('开始单聊'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, '不存在的词');
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到匹配会话'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '讨论');
+    await tester.pumpAndSettle();
+    expect(find.text('讨论组'), findsOneWidget);
+  });
+}

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../core/api/openai_compatible_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/api_profile_repository.dart';
+import '../../data/conversation_repository.dart';
 import '../../data/model_member_repository.dart';
+import '../conversations/chat_page.dart';
 
 /// Built-in vendor preset: official OpenAI-compatible Base URL plus an
 /// optional default model. Selecting a preset fills URL, name (when empty)
@@ -127,24 +129,48 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     }
   }
 
-  Future<void> _addMember() async {
+  Future<void> _addMember() => _editMember(null);
+
+  /// Add and edit share one editor page with the same actions; editing
+  /// only differs in starting values and keeping the member id, so the
+  /// member's single chat and task history stay attached.
+  Future<void> _editMember(ModelMemberConfig? existing) async {
     if (_profiles.isEmpty) {
       setState(() => _section = 1);
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('请先添加并测试 API 配置，再创建模型成员。')));
       return;
     }
+    final existingOverrideKey = existing != null && existing.hasApiKeyOverride
+        ? await _repository.readMemberApiKey(existing.id)
+        : null;
+    if (!mounted) return;
     final result = await showModalBottomSheet<ModelMemberConfig>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) =>
-          _MemberEditor(profiles: _profiles, repository: _repository),
+      builder: (_) => _MemberEditor(
+          profiles: _profiles,
+          repository: _repository,
+          existing: existing,
+          existingOverrideKey: existingOverrideKey),
     );
     if (result != null && mounted) {
       await _memberRepository.saveMember(result);
-      setState(() => _members.add(result));
+      await _loadProfiles();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(existing == null ? '模型成员已添加。' : '模型成员已更新。')));
+      }
     }
+  }
+
+  Future<void> _openChat(ModelMemberConfig member) async {
+    final conversation = await ConversationRepository()
+        .ensureSingleChat(memberId: member.id, memberName: member.name);
+    if (!mounted) return;
+    await Navigator.of(context).push(CupertinoPageRoute(
+        builder: (_) => ChatPage(conversationId: conversation.id)));
   }
 
   Future<void> _deleteProfile(ApiProfileConfig profile) async {
@@ -153,6 +179,22 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
           const SnackBar(content: Text('该 API 配置仍被模型成员使用，请先删除相关成员。')));
       return;
     }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除 API 配置「${profile.name}」？'),
+        content: const Text('配置及其安全存储的 API Key 将被删除。此操作不可恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('删除')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     await _repository.deleteProfile(profile.id);
     await _loadProfiles();
     if (mounted) {
@@ -162,7 +204,25 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   }
 
   Future<void> _deleteMember(ModelMemberConfig member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除成员「${member.name}」？'),
+        content:
+            const Text('成员、其独立 API Key 与单聊历史将被删除，并从所有群聊中移除（群内历史保留署名）。此操作不可恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('删除')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     await _repository.deleteMemberApiKey(member.id);
+    await ConversationRepository().deleteForMember(member.id);
     await _memberRepository.deleteMember(member.id);
     if (mounted) {
       setState(() => _members.removeWhere((item) => item.id == member.id));
@@ -252,7 +312,10 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
               ..._members.map((m) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _MemberCard(
-                        member: m, onDelete: () => _deleteMember(m)),
+                        member: m,
+                        onChat: () => _openChat(m),
+                        onEdit: () => _editMember(m),
+                        onDelete: () => _deleteMember(m)),
                   )),
             SectionHeading(
               'API 配置',
@@ -319,7 +382,10 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
               ..._members.map((m) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _MemberCard(
-                      member: m, onDelete: () => _deleteMember(m)))),
+                      member: m,
+                      onChat: () => _openChat(m),
+                      onEdit: () => _editMember(m),
+                      onDelete: () => _deleteMember(m)))),
           ],
         ],
       ),
@@ -546,9 +612,15 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
 }
 
 class _MemberEditor extends StatefulWidget {
-  const _MemberEditor({required this.profiles, required this.repository});
+  const _MemberEditor(
+      {required this.profiles,
+      required this.repository,
+      this.existing,
+      this.existingOverrideKey});
   final List<ApiProfileConfig> profiles;
   final ApiProfileRepository repository;
+  final ModelMemberConfig? existing;
+  final String? existingOverrideKey;
   @override
   State<_MemberEditor> createState() => _MemberEditorState();
 }
@@ -570,15 +642,41 @@ class _MemberEditorState extends State<_MemberEditor> {
   ApiProfileConfig get _selectedProfile =>
       widget.profiles.firstWhere((p) => p.id == _profileId);
 
+  // Connection identity at open time. Editing only the name (or nothing)
+  // saves without a retest; changing profile/model/URL/Key requires the
+  // model call test again, same as adding.
+  late final String _initialProfileId;
+  late final String _initialModel;
+  late final String _initialBaseUrlOverride;
+  late final String _initialApiKeyOverride;
+
+  bool get _connectionChanged =>
+      _profileId != _initialProfileId ||
+      _model.text.trim() != _initialModel ||
+      _baseUrlOverride.text.trim() != _initialBaseUrlOverride ||
+      _apiKeyOverride.text.trim() != _initialApiKeyOverride;
+
   @override
   void initState() {
     super.initState();
-    _profileId = widget.profiles.first.id;
-    _memberId = DateTime.now().microsecondsSinceEpoch.toString();
-    _availableModels = widget.profiles.first.availableModels
+    final existing = widget.existing;
+    _profileId = existing != null &&
+            widget.profiles.any((p) => p.id == existing.apiProfileId)
+        ? existing.apiProfileId
+        : widget.profiles.first.id;
+    _memberId =
+        existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
+    _availableModels = _selectedProfile.availableModels
         .map((id) => ModelOption(id: id))
         .toList();
-    _model.text = widget.profiles.first.defaultModel ?? '';
+    _name.text = existing?.name ?? '';
+    _model.text = existing?.modelId ?? _selectedProfile.defaultModel ?? '';
+    _baseUrlOverride.text = existing?.baseUrlOverride ?? '';
+    _apiKeyOverride.text = widget.existingOverrideKey ?? '';
+    _initialProfileId = _profileId;
+    _initialModel = _model.text.trim();
+    _initialBaseUrlOverride = _baseUrlOverride.text.trim();
+    _initialApiKeyOverride = _apiKeyOverride.text.trim();
   }
 
   @override
@@ -679,6 +777,10 @@ class _MemberEditorState extends State<_MemberEditor> {
     final overrideKey = _apiKeyOverride.text.trim();
     if (overrideKey.isNotEmpty) {
       await widget.repository.saveMemberApiKey(_memberId, overrideKey);
+    } else if (widget.existing?.hasApiKeyOverride == true) {
+      // Clearing the field deletes the stored override Key; the member
+      // falls back to the shared profile credential.
+      await widget.repository.deleteMemberApiKey(_memberId);
     }
     if (!mounted) return;
     Navigator.pop(
@@ -698,10 +800,15 @@ class _MemberEditorState extends State<_MemberEditor> {
 
   @override
   Widget build(BuildContext context) => _EditorSheet(
-        title: '添加模型成员',
-        subtitle: '成员与 API 配置分离。先拉取可访问模型，再测试所选模型的实际调用。',
-        saveLabel: '保存模型成员',
-        saveEnabled: _modelTestPassed && _name.text.trim().isNotEmpty,
+        title: widget.existing == null ? '添加模型成员' : '编辑模型成员',
+        subtitle: widget.existing == null
+            ? '成员与 API 配置分离。先拉取可访问模型，再测试所选模型的实际调用。'
+            : '只改名称可直接保存；改 API 配置、模型、独立 URL 或独立 Key 后需重新测试模型调用。清空独立 Key 保存即删除已存独立 Key。',
+        saveLabel: widget.existing == null ? '保存模型成员' : '保存修改',
+        saveEnabled: _name.text.trim().isNotEmpty &&
+            _model.text.trim().isNotEmpty &&
+            (_modelTestPassed ||
+                (widget.existing != null && !_connectionChanged)),
         onSave: _saveMember,
         children: [
           const FieldLabel('成员名称'),
@@ -935,7 +1042,7 @@ class _StatusLine extends StatelessWidget {
                   success ? const Color(0xFF2F8A58) : const Color(0xFFC4514A)),
           const SizedBox(width: 8),
           Expanded(
-              child: SelectableText(text,
+              child: CopyableText(text,
                   style: TextStyle(
                       fontSize: 11,
                       height: 1.45,
@@ -995,8 +1102,14 @@ class _ProfileCard extends StatelessWidget {
 }
 
 class _MemberCard extends StatelessWidget {
-  const _MemberCard({required this.member, required this.onDelete});
+  const _MemberCard(
+      {required this.member,
+      required this.onChat,
+      required this.onEdit,
+      required this.onDelete});
   final ModelMemberConfig member;
+  final VoidCallback onChat;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
   @override
   Widget build(BuildContext context) {
@@ -1010,6 +1123,18 @@ class _MemberCard extends StatelessWidget {
         icon: CupertinoIcons.cube_box,
         title: member.name,
         subtitle: detail,
+        onTap: onEdit,
+        actions: [
+          IconButton(
+              tooltip: '和 ${member.name} 单聊',
+              onPressed: onChat,
+              icon: const Icon(CupertinoIcons.chat_bubble_2,
+                  size: 19, color: blue)),
+          IconButton(
+              tooltip: '编辑成员',
+              onPressed: onEdit,
+              icon: const Icon(CupertinoIcons.pencil, size: 17, color: muted)),
+        ],
         onDelete: onDelete);
   }
 }
@@ -1020,10 +1145,12 @@ class _InfoCard extends StatelessWidget {
       required this.title,
       required this.subtitle,
       this.onTap,
+      this.actions = const [],
       this.onDelete});
   final IconData icon;
   final String title, subtitle;
   final VoidCallback? onTap;
+  final List<Widget> actions;
   final VoidCallback? onDelete;
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -1046,8 +1173,10 @@ class _InfoCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 10, color: muted)),
               ])),
+          ...actions,
           if (onDelete != null)
             IconButton(
+                tooltip: '删除',
                 onPressed: onDelete,
                 icon: const Icon(CupertinoIcons.trash, size: 17, color: muted)),
         ]),

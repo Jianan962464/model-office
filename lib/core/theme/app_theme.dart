@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 // Calm Workspace design tokens. Values are the existing palette, unchanged.
 const ink = Color(0xFF17243A);
@@ -419,3 +420,90 @@ InputDecoration appInputDecoration(String hint) => InputDecoration(
         borderSide: const BorderSide(color: blue, width: 1.3),
       ),
     );
+
+/// Text that copies itself on long press, with a confirmation snackbar.
+/// Used for chat bubbles and every error surface: a truncated screenshot
+/// of an error cannot be searched or forwarded, the full text can.
+class CopyableText extends StatelessWidget {
+  const CopyableText(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onLongPress: () async {
+          await Clipboard.setData(ClipboardData(text: text));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
+          }
+        },
+        child: Text(text, style: style),
+      );
+}
+
+/// Member avatar: first character of the name on a tinted disc, with a
+/// status dot (green = available, amber = replying, grey = unavailable).
+class MemberAvatar extends StatelessWidget {
+  const MemberAvatar({
+    super.key,
+    required this.name,
+    this.size = 38,
+    this.busy = false,
+    this.available = true,
+  });
+  final String name;
+  final double size;
+  final bool busy;
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
+    final dotColor = !available
+        ? const Color(0xFFC3CBD8)
+        : busy
+            ? const Color(0xFFE8A13D)
+            : const Color(0xFF3FAE6A);
+    return Stack(clipBehavior: Clip.none, children: [
+      Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+            color: iconTint, borderRadius: BorderRadius.circular(size * .35)),
+        alignment: Alignment.center,
+        child: Text(initial,
+            style: TextStyle(
+                fontSize: size * .42,
+                fontWeight: FontWeight.w700,
+                color: blue)),
+      ),
+      Positioned(
+        right: -1,
+        bottom: -1,
+        child: Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: dotColor,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// HH:mm for today, M月d日 HH:mm otherwise. Empty for unknown (0) times.
+String formatChatTime(int millis) {
+  if (millis <= 0) return '';
+  final time = DateTime.fromMillisecondsSinceEpoch(millis);
+  final now = DateTime.now();
+  final hh = time.hour.toString().padLeft(2, '0');
+  final mm = time.minute.toString().padLeft(2, '0');
+  if (time.year == now.year && time.month == now.month && time.day == now.day) {
+    return '$hh:$mm';
+  }
+  return '${time.month}月${time.day}日 $hh:$mm';
+}

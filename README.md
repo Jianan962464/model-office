@@ -8,6 +8,8 @@ Model Office V2 is a clean Flutter rebuild. The V2 application source is maintai
 - Primary navigation: 工作台 / 会话 / 任务 / 档案.
 - Member management lives under 设置, not in primary navigation.
 - Member management sections: 全部成员 / API 配置 / 模型管理.
+- Conversations are real: one persistent single chat per member, group chats with @-targeted or parallel all-member replies, and a host summary that never replaces original member output. History persists on device; long-press copies any message or error in full.
+- Task execution snapshots feed the archive page and workspace recent activity; failed members can be retried individually or all at once.
 - All text inputs must use the ordinary system keyboard and preserve normal IME, clipboard, selection and paste behavior.
 
 ## Build

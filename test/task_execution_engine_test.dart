@@ -199,4 +199,103 @@ void main() {
     expect(invoked, isTrue);
     expect(result.status, TaskRunStatus.completed);
   });
+
+  test('retry re-runs only failed members and keeps completed output',
+      () async {
+    final assignments = [
+      TaskRoleAssignment(
+          memberId: 'm1',
+          memberName: '成功成员',
+          roleId: 'role_1',
+          roleSnapshot: role()),
+      TaskRoleAssignment(
+          memberId: 'm2',
+          memberName: '失败成员',
+          roleId: 'role_1',
+          roleSnapshot: role()),
+    ];
+    final engine = TaskExecutionEngine();
+    final first = await engine.execute(
+      task: task(mode: '并行协作', assignments: assignments),
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: (
+          {required assignment,
+          required prompt,
+          required cancellationToken}) async {
+        if (assignment.memberId == 'm2') throw Exception('down');
+        return '原始产出';
+      },
+    );
+    expect(first.status, TaskRunStatus.partial);
+
+    final invoked = <String>[];
+    final retried = await engine.retryMembers(
+      task: task(mode: '并行协作', assignments: assignments),
+      previous: first,
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: (
+          {required assignment,
+          required prompt,
+          required cancellationToken}) async {
+        invoked.add(assignment.memberId);
+        return '重试产出';
+      },
+    );
+    expect(invoked, ['m2']);
+    expect(retried.status, TaskRunStatus.completed);
+    expect(retried.members[0].output, '原始产出');
+    expect(retried.members[1].output, '重试产出');
+    expect(retried.members[1].error, isNull);
+    expect(retried.updatedAtMillis, greaterThan(0));
+  });
+
+  test('retry by member id runs only that member and can fail again', () async {
+    final assignments = [
+      TaskRoleAssignment(
+          memberId: 'm1',
+          memberName: '甲',
+          roleId: 'role_1',
+          roleSnapshot: role()),
+      TaskRoleAssignment(
+          memberId: 'm2',
+          memberName: '乙',
+          roleId: 'role_1',
+          roleSnapshot: role()),
+    ];
+    final engine = TaskExecutionEngine();
+    final first = await engine.execute(
+      task: task(mode: '并行协作', assignments: assignments),
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: (
+          {required assignment,
+          required prompt,
+          required cancellationToken}) async {
+        throw Exception('down-${assignment.memberId}');
+      },
+    );
+    expect(first.failedCount, 2);
+
+    final invoked = <String>[];
+    final retried = await engine.retryMembers(
+      task: task(mode: '并行协作', assignments: assignments),
+      previous: first,
+      memberId: 'm2',
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: (
+          {required assignment,
+          required prompt,
+          required cancellationToken}) async {
+        invoked.add(assignment.memberId);
+        throw Exception('still down');
+      },
+    );
+    expect(invoked, ['m2']);
+    expect(retried.members[0].error, contains('down-m1'));
+    expect(retried.members[1].error, contains('still down'));
+    expect(retried.status, TaskRunStatus.failed);
+  });
 }
