@@ -8,20 +8,34 @@ import '../../data/model_member_repository.dart';
 import 'attachment_picker.dart';
 import 'chat_member_invoker.dart';
 
-const _chatBackground = Color(0xFFFAFAFC);
+const _chatBackground = Color(0xFFF7F8FA);
 const _ownBubble = Color(0xFFD9E9FF);
 const _memberBubble = Color(0xFFEFF1F4);
-const _inputFill = Color(0xFFF1F3F6);
+const _inputFill = Color(0xFFEFF1F4);
 
 /// Sends one turn to a member and returns the reply text. Injectable so
 /// widget tests can drive the page without a network.
 typedef ChatReplyFn = Future<String> Function(
     ModelMemberConfig member, List<Map<String, Object?>> messages);
 
-/// Members explicitly @-mentioned in [text], in roster order.
+/// Display name inside a conversation: group role name wins, otherwise
+/// the member's custom/model name. Roles never leak into single chat.
+String conversationDisplayName(
+    Conversation conversation, ModelMemberConfig member) {
+  final role = conversation.memberRoles[member.id]?.trim();
+  if (conversation.isGroup && role != null && role.isNotEmpty) return role;
+  return member.displayName;
+}
+
+/// Members explicitly @-mentioned in [text] (by role or custom name).
 List<ModelMemberConfig> mentionedMembers(
-        String text, List<ModelMemberConfig> members) =>
-    members.where((member) => text.contains('@${member.name}')).toList();
+        String text, List<ModelMemberConfig> members,
+        {Map<String, String> roles = const {}}) =>
+    members.where((member) {
+      final role = roles[member.id]?.trim();
+      return text.contains('@${member.displayName}') ||
+          (role != null && role.isNotEmpty && text.contains('@$role'));
+    }).toList();
 
 /// Model context for [member]: a system identity line plus recent history.
 /// The member's own past replies are assistant turns; the user and other
@@ -34,31 +48,36 @@ List<Map<String, Object?>> buildChatContext({
 }) {
   final others = roster
       .where((item) => item.id != member.id)
-      .map((item) => item.name)
+      .map((item) => conversationDisplayName(conversation, item))
       .join('、');
   final system = conversation.isGroup
-      ? '你是「${member.name}」，Model Office 群聊「${conversation.title}」的成员，'
-          '底层模型 ${member.modelId}。群里还有：$others。'
+      ? '你是「${conversationDisplayName(conversation, member)}」'
+          '（成员 ${member.displayName}，底层模型 ${member.modelId}），'
+          'Model Office 群聊「${conversation.title}」的成员。群里还有：$others。'
           '只以你自己的身份回复，不要冒充其他成员，不要替别人发言。'
           '区分事实、推断与未知项，不要编造来源。'
-      : '你是「${member.name}」，Model Office 的模型成员，底层模型 ${member.modelId}。'
+      : '你是「${member.displayName}」，Model Office 的模型成员，底层模型 ${member.modelId}。'
           '直接、清楚地回答，区分事实、推断与未知项，不要编造来源。';
   final history = conversation.messages.where((m) => !m.isError).toList();
   final recent =
       history.length > 30 ? history.sublist(history.length - 30) : history;
+  String withQuote(ChatMessage message) => message.hasQuote
+      ? '（引用 ${message.quotedSenderName ?? ''} 的原话：「${message.quotedContent}」）\n${message.content}'
+      : message.content;
   return [
     {'role': 'system', 'content': system},
     for (final message in recent)
       if (message.isUser)
         {'role': 'user',
-          'content': attachmentContentParts(message.content, message.attachments)}
+          'content':
+              attachmentContentParts(withQuote(message), message.attachments)}
       else if (message.senderId == member.id && !message.isHostSummary)
         {'role': 'assistant', 'content': message.content}
       else
         {
           'role': 'user',
           'content':
-              '【${message.isHostSummary ? '主持人总结·' : ''}${message.senderName}】${message.content}'
+              '【${message.isHostSummary ? '主持人总结·' : ''}${message.senderName}】${withQuote(message)}'
         },
   ];
 }
@@ -80,7 +99,7 @@ List<Map<String, Object?>> buildHostSummaryPrompt({
     {
       'role': 'system',
       'content':
-          '你是「${host.name}」，担任 Model Office 群聊「${conversation.title}」的主持人，'
+          '你是「${host.displayName}」，担任 Model Office 群聊「${conversation.title}」的主持人，'
               '负责汇总讨论。只汇总已有发言，不编造任何人没说过的内容；'
               '有分歧就如实保留分歧，不要替任何人改口。'
     },
@@ -111,6 +130,7 @@ class _ChatPageState extends State<ChatPage> {
   bool _loading = true;
   final Set<String> _pendingIds = {};
   final List<ChatAttachment> _pendingAttachments = [];
+  ChatMessage? _pendingQuote;
 
   bool get _busy => _pendingIds.isNotEmpty;
 
@@ -144,14 +164,15 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _load() async {
-    final results = await Future.wait([
-      _conversations.loadConversation(widget.conversationId),
-      _membersRepository.loadMembers(),
-    ]);
+    final members = await _membersRepository.loadMembers();
+    final healed = await _conversations
+        .syncMemberNames({for (final m in members) m.id: m.displayName});
     if (!mounted) return;
     setState(() {
-      _conversation = results[0] as Conversation?;
-      _allMembers = results[1] as List<ModelMemberConfig>;
+      _conversation = healed
+          .where((c) => c.id == widget.conversationId)
+          .firstOrNull;
+      _allMembers = members;
       _loading = false;
     });
     _scrollToBottom(jump: true);
@@ -185,6 +206,7 @@ class _ChatPageState extends State<ChatPage> {
     bool isError = false,
     bool isHostSummary = false,
     List<ChatAttachment> attachments = const [],
+    ChatMessage? quote,
   }) =>
       ChatMessage(
         id: ConversationRepository.newId('msg'),
@@ -195,28 +217,44 @@ class _ChatPageState extends State<ChatPage> {
         isError: isError,
         isHostSummary: isHostSummary,
         attachments: attachments,
+        quotedMessageId: quote?.id,
+        quotedSenderId: quote?.senderId,
+        quotedSenderName: quote == null
+            ? null
+            : quote.isHostSummary
+                ? '主持人总结 · ${quote.senderName}'
+                : quote.senderName,
+        quotedContent: quote?.content,
       );
 
   Future<void> _send() async {
     final conversation = _conversation;
     final text = _input.text.trim();
     if (conversation == null ||
-        (text.isEmpty && _pendingAttachments.isEmpty) ||
+        (text.isEmpty &&
+            _pendingAttachments.isEmpty &&
+            _pendingQuote == null) ||
         _busy) {
       return;
     }
     final attachments = List<ChatAttachment>.of(_pendingAttachments);
+    final quote = _pendingQuote;
     _input.clear();
-    setState(_pendingAttachments.clear);
+    setState(() {
+      _pendingAttachments.clear();
+      _pendingQuote = null;
+    });
     await _append(_message(
         senderId: ChatMessage.userSenderId,
         senderName: '我',
         content: text,
-        attachments: attachments));
+        attachments: attachments,
+        quote: quote));
     if (!mounted || _conversation == null) return;
 
     final roster = _roster;
-    final mentioned = mentionedMembers(text, roster);
+    final mentioned =
+        mentionedMembers(text, roster, roles: conversation.memberRoles);
     // @ someone: only they reply. No @: every group member replies in
     // parallel. Single chat roster has exactly the one member.
     final targets = mentioned.isNotEmpty ? mentioned : roster;
@@ -247,13 +285,13 @@ class _ChatPageState extends State<ChatPage> {
         final reply = await _reply(member, contexts[member.id]!);
         await _append(_message(
             senderId: member.id,
-            senderName: member.name,
+            senderName: conversationDisplayName(_conversation!, member),
             content: reply.trim().isEmpty ? '（模型返回了空内容）' : reply.trim(),
             isError: reply.trim().isEmpty));
       } catch (error) {
         await _append(_message(
           senderId: member.id,
-          senderName: member.name,
+          senderName: conversationDisplayName(_conversation!, member),
           content: '回复失败：$error',
           isError: true,
         ));
@@ -261,6 +299,48 @@ class _ChatPageState extends State<ChatPage> {
         if (mounted) setState(() => _pendingIds.remove(member.id));
       }
     }));
+  }
+
+  /// Long-press menu on any message: copy or quote it (own messages,
+  /// member replies and host summaries alike).
+  Future<void> _messageMenu(ChatMessage message) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          decoration: const BoxDecoration(
+              color: canvas,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(CupertinoIcons.doc_on_doc, color: ink),
+              title: const Text('复制'),
+              onTap: () => Navigator.pop(sheetContext, 'copy'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(CupertinoIcons.quote_bubble, color: ink),
+              title: const Text('引用'),
+              onTap: () => Navigator.pop(sheetContext, 'quote'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: message.content));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
+      }
+    } else {
+      setState(() => _pendingQuote = message);
+    }
   }
 
   Future<void> _addAttachments() async {
@@ -275,6 +355,75 @@ class _ChatPageState extends State<ChatPage> {
       _pendingAttachments.addAll(
           picked.take(maxChatAttachments - _pendingAttachments.length));
     });
+  }
+
+  /// Group settings: per-member role names for this group only.
+  Future<void> _editGroupRoles() async {
+    final conversation = _conversation;
+    final roster = _roster;
+    if (conversation == null || roster.isEmpty) return;
+    final controllers = {
+      for (final m in roster)
+        m.id: TextEditingController(text: conversation.memberRoles[m.id] ?? '')
+    };
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(20, 14, 20,
+              MediaQuery.viewInsetsOf(sheetContext).bottom + 24),
+          decoration: const BoxDecoration(
+              color: canvas,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+          child: SingleChildScrollView(
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('群设置 · 角色名',
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: ink)),
+                  const SizedBox(height: 6),
+                  const Text('角色名只在本群显示；留空显示成员自定义名，不影响单聊。',
+                      style: TextStyle(fontSize: 12, color: muted)),
+                  const SizedBox(height: 16),
+                  ...roster.map((member) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: TextField(
+                          controller: controllers[member.id],
+                          keyboardType: TextInputType.text,
+                          decoration: appInputDecoration(
+                              '${member.displayName}（${member.modelId}）的角色，如：主持人'),
+                        ),
+                      )),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                      width: double.infinity,
+                      height: buttonHeight,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext, true),
+                        style: FilledButton.styleFrom(
+                            backgroundColor: ink,
+                            shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(buttonRadius))),
+                        child: const Text('保存角色名'),
+                      )),
+                ]),
+          ),
+        ),
+      ),
+    );
+    if (saved != true || !mounted) return;
+    await _conversations.updateGroupRoles(conversation.id,
+        {for (final e in controllers.entries) e.key: e.value.text});
+    // Reload through sync so history sender names follow the roles.
+    await _load();
   }
 
   Future<void> _pickHost() async {
@@ -327,8 +476,12 @@ class _ChatPageState extends State<ChatPage> {
                       child: Surface(
                         padding: EdgeInsets.zero,
                         child: ListTile(
-                          leading: MemberAvatar(name: member.name, size: 36),
-                          title: Text(member.name,
+                          leading: MemberAvatar(
+                              name: conversationDisplayName(
+                                  _conversation!, member),
+                              size: 36),
+                          title: Text(
+                              conversationDisplayName(_conversation!, member),
                               style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -358,7 +511,7 @@ class _ChatPageState extends State<ChatPage> {
           host, buildHostSummaryPrompt(conversation: conversation, host: host));
       await _append(_message(
         senderId: host.id,
-        senderName: host.name,
+        senderName: conversationDisplayName(_conversation!, host),
         content: summary.trim().isEmpty ? '（主持人返回了空内容）' : summary.trim(),
         isError: summary.trim().isEmpty,
         isHostSummary: true,
@@ -366,7 +519,7 @@ class _ChatPageState extends State<ChatPage> {
     } catch (error) {
       await _append(_message(
         senderId: host.id,
-        senderName: host.name,
+        senderName: conversationDisplayName(_conversation!, host),
         content: '主持人总结失败：$error',
         isError: true,
         isHostSummary: true,
@@ -402,8 +555,10 @@ class _ChatPageState extends State<ChatPage> {
                 const SizedBox(height: 14),
                 ...roster.map((m) => ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: MemberAvatar(name: m.name, size: 34),
-                      title: Text(m.name,
+                      leading: MemberAvatar(
+                          name: conversationDisplayName(_conversation!, m),
+                          size: 34),
+                      title: Text(conversationDisplayName(_conversation!, m),
                           style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -417,7 +572,8 @@ class _ChatPageState extends State<ChatPage> {
       ),
     );
     if (member == null || !mounted) return;
-    final insertion = '@${member.name} ';
+    final insertion =
+        '@${conversationDisplayName(_conversation!, member)} ';
     final text = _input.text;
     final selection = _input.selection;
     final start = selection.start < 0 ? text.length : selection.start;
@@ -439,7 +595,7 @@ class _ChatPageState extends State<ChatPage> {
         : conversation.isGroup
             ? roster.isEmpty
                 ? '成员已全部删除'
-                : '${roster.length} 位成员 · ${roster.map((m) => m.name).join('、')}'
+                : '${roster.length} 位成员 · ${roster.map((m) => conversationDisplayName(conversation, m)).join('、')}'
             : roster.isEmpty
                 ? '成员已删除'
                 : '${roster.single.modelId} · ${roster.single.apiProfileName}';
@@ -481,6 +637,14 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ]),
         actions: [
+          if (conversation?.isGroup == true)
+            IconButton(
+              tooltip: '群设置（角色名）',
+              onPressed: _busy ? null : _editGroupRoles,
+              style: IconButton.styleFrom(
+                  backgroundColor: _inputFill, shape: const CircleBorder()),
+              icon: const Icon(CupertinoIcons.person_2, size: 18),
+            ),
           if (conversation?.isGroup == true)
             Padding(
               padding: const EdgeInsets.only(right: 6),
@@ -532,7 +696,7 @@ class _ChatPageState extends State<ChatPage> {
             Text(
               conversation.isGroup
                   ? '@ 成员指定回复，不 @ 全员并行回复'
-                  : '历史保存在本机 · 长按消息可复制',
+                  : '历史保存在本机 · 长按消息可复制或引用',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 11, color: Color(0xFFB4BCC8)),
             ),
@@ -549,20 +713,63 @@ class _ChatPageState extends State<ChatPage> {
           final member = pending[index - conversation.messages.length];
           return _TypingBubble(member: member);
         }
+        final message = conversation.messages[index];
         return _MessageBubble(
-            message: conversation.messages[index],
-            showSender: conversation.isGroup);
+            message: message,
+            showSender: conversation.isGroup,
+            onLongPress: () => _messageMenu(message));
       },
     );
   }
 
   Widget _inputBar(Conversation conversation, bool canSend) {
     final hasText = _input.text.trim().isNotEmpty;
-    final sendEnabled =
-        canSend && !_busy && (hasText || _pendingAttachments.isNotEmpty);
+    final sendEnabled = canSend &&
+        !_busy &&
+        (hasText || _pendingAttachments.isNotEmpty || _pendingQuote != null);
     return SafeArea(
       top: false,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (_pendingQuote != null)
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+            decoration: BoxDecoration(
+              color: _inputFill,
+              borderRadius: BorderRadius.circular(14),
+              border: const Border(
+                  left: BorderSide(color: blue, width: 3)),
+            ),
+            child: Row(children: [
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          '引用 ${_pendingQuote!.isHostSummary ? '主持人总结 · ' : ''}${_pendingQuote!.senderName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: blue)),
+                      const SizedBox(height: 2),
+                      Text(_pendingQuote!.content,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 13, color: muted)),
+                    ]),
+              ),
+              IconButton(
+                tooltip: '取消引用',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _pendingQuote = null),
+                icon: const Icon(CupertinoIcons.xmark_circle_fill,
+                    size: 18, color: muted),
+              ),
+            ]),
+          ),
         if (_pendingAttachments.isNotEmpty)
           PendingAttachmentsRow(
             attachments: _pendingAttachments,
@@ -658,9 +865,11 @@ class _ChatPageState extends State<ChatPage> {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, this.showSender = false});
+  const _MessageBubble(
+      {required this.message, this.showSender = false, this.onLongPress});
   final ChatMessage message;
   final bool showSender;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -671,7 +880,9 @@ class _MessageBubble extends StatelessWidget {
         child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
-            child: Container(
+            child: GestureDetector(
+              onLongPress: onLongPress,
+              child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
               decoration: BoxDecoration(
                 color: _ownBubble,
@@ -680,6 +891,7 @@ class _MessageBubble extends StatelessWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (message.hasQuote) _QuoteBlock(message: message),
                     if (message.attachments.isNotEmpty)
                       AttachmentViews(attachments: message.attachments),
                     if (message.content.trim().isNotEmpty) ...[
@@ -690,6 +902,7 @@ class _MessageBubble extends StatelessWidget {
                               fontSize: 15, height: 1.5, color: ink)),
                     ],
                   ]),
+              ),
             ),
           ),
         ]),
@@ -707,7 +920,7 @@ class _MessageBubble extends StatelessWidget {
         : message.isHostSummary
             ? iconTint
             : _memberBubble;
-    final textColor = message.isError ? const Color(0xFF9E3D38) : ink;
+    final textColor = message.isError ? const Color(0xFFB34A4A) : ink;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Row(children: [
@@ -727,15 +940,24 @@ class _MessageBubble extends StatelessWidget {
                         color: message.isHostSummary ? blue : muted)),
               ),
             ],
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              decoration: BoxDecoration(
-                color: bubbleColor,
-                borderRadius: BorderRadius.circular(20),
+            GestureDetector(
+              onLongPress: onLongPress,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                decoration: BoxDecoration(
+                  color: bubbleColor,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (message.hasQuote) _QuoteBlock(message: message),
+                      _MarkdownText(message.content,
+                          style: TextStyle(
+                              fontSize: 15, height: 1.55, color: textColor)),
+                    ]),
               ),
-              child: _MarkdownText(message.content,
-                  style:
-                      TextStyle(fontSize: 15, height: 1.55, color: textColor)),
             ),
             if (message.isError)
               const Padding(
@@ -746,6 +968,62 @@ class _MessageBubble extends StatelessWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// Embedded quote inside a bubble: original author + excerpt, truncated
+/// to three lines; tap opens the full quoted text (long-press on the
+/// bubble still copies the message itself).
+class _QuoteBlock extends StatelessWidget {
+  const _QuoteBlock({required this.message});
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GestureDetector(
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text('引用 ${message.quotedSenderName ?? ''}',
+                style: const TextStyle(fontSize: 15)),
+            content: SingleChildScrollView(
+                child: SelectableText(message.quotedContent ?? '')),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('关闭')),
+            ],
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+          decoration: BoxDecoration(
+            color: const Color(0x14000000),
+            borderRadius: BorderRadius.circular(10),
+            border:
+                const Border(left: BorderSide(color: blue, width: 3)),
+          ),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(message.quotedSenderName ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: blue)),
+                const SizedBox(height: 2),
+                Text(message.quotedContent ?? '',
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, color: muted)),
+              ]),
+        ),
+      ),
     );
   }
 }
@@ -782,10 +1060,10 @@ class _MarkdownText extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
               color: const Color(0xFF232B3A),
-              borderRadius: BorderRadius.circular(12)),
+              borderRadius: BorderRadius.circular(14)),
           child: Text(code.join('\n'),
               style: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.5,
                   color: Color(0xFFE8EDF5),
                   fontFamily: 'monospace')),
@@ -912,7 +1190,7 @@ class _TypingBubbleState extends State<_TypingBubble>
             ),
           ),
           const SizedBox(width: 10),
-          Text('${widget.member.name} 正在回复',
+          Text('${widget.member.displayName} 正在回复',
               style: const TextStyle(fontSize: 11, color: muted)),
         ]),
       );

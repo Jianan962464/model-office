@@ -21,6 +21,10 @@ class ModelMemberConfig {
   final String? baseUrlOverride;
   final bool hasApiKeyOverride;
 
+  /// Single-chat identity: custom name when set, otherwise the model
+  /// itself. Group role names live on the conversation, not here.
+  String get displayName => name.trim().isEmpty ? modelId : name.trim();
+
   Map<String, Object?> toJson() => {
         'id': id,
         'name': name,
@@ -34,7 +38,7 @@ class ModelMemberConfig {
   factory ModelMemberConfig.fromJson(Map<String, dynamic> json) =>
       ModelMemberConfig(
         id: json['id'] as String,
-        name: json['name'] as String,
+        name: json['name'] as String? ?? '',
         modelId: json['modelId'] as String,
         apiProfileId: json['apiProfileId'] as String,
         apiProfileName: json['apiProfileName'] as String,

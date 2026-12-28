@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 // Calm Workspace design tokens. Values are the existing palette, unchanged.
 const ink = Color(0xFF17243A);
 const muted = Color(0xFF8491A3);
-const canvas = Color(0xFFF4F6FA);
+const canvas = Color(0xFFF7F8FA);
 const blue = Color(0xFF477DE8);
 const line = Color(0xFFE9EDF3);
 
@@ -24,15 +24,20 @@ const cardRadius = 22.0;
 const buttonHeight = 48.0;
 const buttonRadius = 14.0;
 
+/// One radius system: pill controls (search/segmented/input), cards,
+/// small controls. Avatars are circles, never rounded squares.
+const pillRadius = 999.0;
+const controlRadius = 14.0;
+
 const cardShadow = [
   BoxShadow(color: Color(0x070D2848), blurRadius: 18, offset: Offset(0, 5)),
 ];
 
 const pageTitleStyle = TextStyle(
-  fontSize: 30,
-  height: 1.12,
+  fontSize: 26,
+  height: 1.15,
   fontWeight: FontWeight.w700,
-  letterSpacing: -.7,
+  letterSpacing: -.5,
   color: ink,
 );
 
@@ -61,7 +66,21 @@ ThemeData buildAppTheme() => ThemeData(
         titleTextStyle:
             TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
       ),
+      progressIndicatorTheme:
+          const ProgressIndicatorThemeData(color: blue),
       dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 64,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected) ? ink : muted)),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            size: 22,
+            color: states.contains(WidgetState.selected) ? ink : muted)),
+      ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Colors.transparent,
         modalBackgroundColor: Colors.transparent,
@@ -269,7 +288,7 @@ class GradientHeader extends StatelessWidget {
             height: 48,
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: .9),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Icon(icon, color: headerIcon, size: 22),
           ),
@@ -329,11 +348,10 @@ class SegmentedControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(5),
+        padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: line),
+          color: const Color(0xFFEFF1F4),
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Row(children: children),
       );
@@ -358,14 +376,22 @@ class SegmentedTab extends StatelessWidget {
             color: Colors.transparent,
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(999),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: selected ? iconTint : Colors.transparent,
-                  borderRadius: BorderRadius.circular(13),
+                  color: selected ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: selected
+                      ? const [
+                          BoxShadow(
+                              color: Color(0x140D2848),
+                              blurRadius: 8,
+                              offset: Offset(0, 2))
+                        ]
+                      : null,
                 ),
                 child: Center(
                   child: AnimatedDefaultTextStyle(
@@ -374,7 +400,7 @@ class SegmentedTab extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      color: selected ? blue : muted,
+                      color: selected ? ink : muted,
                     ),
                     child: Text(label),
                   ),
@@ -442,8 +468,8 @@ class CopyableText extends StatelessWidget {
       );
 }
 
-/// Member avatar: first character of the name on a tinted disc, with a
-/// status dot (green = available, amber = replying, grey = unavailable).
+/// Member avatar: first character on a neutral circle. No fake online
+/// dot — the only dot is amber while the member is actually replying.
 class MemberAvatar extends StatelessWidget {
   const MemberAvatar({
     super.key,
@@ -460,37 +486,33 @@ class MemberAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
-    final dotColor = !available
-        ? const Color(0xFFC3CBD8)
-        : busy
-            ? const Color(0xFFE8A13D)
-            : const Color(0xFF3FAE6A);
     return Stack(clipBehavior: Clip.none, children: [
       Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-            color: iconTint, borderRadius: BorderRadius.circular(size * .35)),
+        decoration: const BoxDecoration(
+            color: quietTint, shape: BoxShape.circle),
         alignment: Alignment.center,
         child: Text(initial,
             style: TextStyle(
-                fontSize: size * .42,
-                fontWeight: FontWeight.w700,
-                color: blue)),
+                fontSize: size * .4,
+                fontWeight: FontWeight.w600,
+                color: available ? ink : muted)),
       ),
-      Positioned(
-        right: -1,
-        bottom: -1,
-        child: Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: dotColor,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2),
+      if (busy)
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: Container(
+            width: 11,
+            height: 11,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8A13D),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+            ),
           ),
         ),
-      ),
     ]);
   }
 }

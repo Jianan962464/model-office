@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../data/conversation_repository.dart';
+import '../../data/model_member_repository.dart';
 import '../../data/task_draft_repository.dart';
 import '../../data/task_execution_repository.dart';
 import '../conversations/attachment_picker.dart' show AttachmentViews;
@@ -41,10 +42,12 @@ class _ArchiveViewState extends State<ArchiveView> {
   }
 
   Future<void> _load() async {
+    final members = await ModelMemberRepository().loadMembers();
     final results = await Future.wait([
       TaskExecutionRepository().loadAllSnapshots(),
       TaskDraftRepository().loadDrafts(),
-      ConversationRepository().loadConversations(),
+      ConversationRepository()
+          .syncMemberNames({for (final m in members) m.id: m.displayName}),
     ]);
     if (!mounted) return;
     setState(() {
@@ -108,7 +111,6 @@ class _ArchiveViewState extends State<ArchiveView> {
         (!showConversations || _conversations.isEmpty);
     return PageScaffold(
       title: '档案',
-      subtitle: '沉淀重要结论、交付物与历史记录。',
       children: [
         const GradientHeader(
           icon: CupertinoIcons.archivebox_fill,

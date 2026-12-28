@@ -53,6 +53,10 @@ class ChatMessage {
     this.isError = false,
     this.isHostSummary = false,
     this.attachments = const [],
+    this.quotedMessageId,
+    this.quotedSenderId,
+    this.quotedSenderName,
+    this.quotedContent,
   });
 
   static const userSenderId = 'user';
@@ -73,7 +77,32 @@ class ChatMessage {
 
   final List<ChatAttachment> attachments;
 
+  /// Quoted original message, snapshotted so the quote survives even if
+  /// the original scrolls away. [quotedSenderName] is kept in sync with
+  /// member renames by [ConversationRepository.syncMemberNames].
+  final String? quotedMessageId;
+  final String? quotedSenderId;
+  final String? quotedSenderName;
+  final String? quotedContent;
+
   bool get isUser => senderId == userSenderId;
+  bool get hasQuote => quotedContent != null && quotedContent!.isNotEmpty;
+
+  ChatMessage copyWith({String? senderName, String? quotedSenderName}) =>
+      ChatMessage(
+        id: id,
+        senderId: senderId,
+        senderName: senderName ?? this.senderName,
+        content: content,
+        createdAtMillis: createdAtMillis,
+        isError: isError,
+        isHostSummary: isHostSummary,
+        attachments: attachments,
+        quotedMessageId: quotedMessageId,
+        quotedSenderId: quotedSenderId,
+        quotedSenderName: quotedSenderName ?? this.quotedSenderName,
+        quotedContent: quotedContent,
+      );
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -85,6 +114,10 @@ class ChatMessage {
         'isHostSummary': isHostSummary,
         if (attachments.isNotEmpty)
           'attachments': attachments.map((a) => a.toJson()).toList(),
+        if (quotedMessageId != null) 'quotedMessageId': quotedMessageId,
+        if (quotedSenderId != null) 'quotedSenderId': quotedSenderId,
+        if (quotedSenderName != null) 'quotedSenderName': quotedSenderName,
+        if (quotedContent != null) 'quotedContent': quotedContent,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -100,6 +133,10 @@ class ChatMessage {
             .map((item) =>
                 ChatAttachment.fromJson(Map<String, dynamic>.from(item)))
             .toList(),
+        quotedMessageId: json['quotedMessageId'] as String?,
+        quotedSenderId: json['quotedSenderId'] as String?,
+        quotedSenderName: json['quotedSenderName'] as String?,
+        quotedContent: json['quotedContent'] as String?,
       );
 }
 
@@ -112,12 +149,18 @@ class Conversation {
     required this.messages,
     required this.createdAtMillis,
     required this.updatedAtMillis,
+    this.memberRoles = const {},
   });
 
   final String id;
   final ConversationType type;
   final String title;
   final List<String> memberIds;
+
+  /// Per-group role names by member id (e.g. 主持人/审查员). Only applies
+  /// inside this group; single-chat identity stays the member's own
+  /// custom/model name. Absent/empty = show the member's display name.
+  final Map<String, String> memberRoles;
   final List<ChatMessage> messages;
   final int createdAtMillis;
   final int updatedAtMillis;
@@ -130,12 +173,14 @@ class Conversation {
     List<String>? memberIds,
     List<ChatMessage>? messages,
     int? updatedAtMillis,
+    Map<String, String>? memberRoles,
   }) =>
       Conversation(
         id: id,
         type: type,
         title: title ?? this.title,
         memberIds: memberIds ?? this.memberIds,
+        memberRoles: memberRoles ?? this.memberRoles,
         messages: messages ?? this.messages,
         createdAtMillis: createdAtMillis,
         updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
@@ -146,6 +191,7 @@ class Conversation {
         'type': type.name,
         'title': title,
         'memberIds': memberIds,
+        if (memberRoles.isNotEmpty) 'memberRoles': memberRoles,
         'messages': messages.map((item) => item.toJson()).toList(),
         'createdAtMillis': createdAtMillis,
         'updatedAtMillis': updatedAtMillis,
@@ -160,6 +206,9 @@ class Conversation {
         title: json['title'] as String? ?? '',
         memberIds: (json['memberIds'] as List?)?.whereType<String>().toList() ??
             const [],
+        memberRoles: (json['memberRoles'] as Map?)?.map(
+                (k, v) => MapEntry(k.toString(), v.toString())) ??
+            const {},
         messages: (json['messages'] as List? ?? const [])
             .whereType<Map>()
             .map(
@@ -259,6 +308,7 @@ class ConversationRepository {
   Future<Conversation> createGroup({
     required String title,
     required List<String> memberIds,
+    Map<String, String> memberRoles = const {},
   }) =>
       _serialized(() async {
         final conversations = await loadConversations();
@@ -268,12 +318,37 @@ class ConversationRepository {
           type: ConversationType.group,
           title: title,
           memberIds: List.of(memberIds),
+          memberRoles: {
+            for (final e in memberRoles.entries)
+              if (e.value.trim().isNotEmpty) e.key: e.value.trim()
+          },
           messages: const [],
           createdAtMillis: now,
           updatedAtMillis: now,
         );
         await _persist([created, ...conversations]);
         return created;
+      });
+
+  /// Sets per-group role names; empty values clear that member's role.
+  /// Sender names in history follow the new role/display name.
+  Future<Conversation?> updateGroupRoles(
+          String conversationId, Map<String, String> roles) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        Conversation? updated;
+        final next = conversations.map((conversation) {
+          if (conversation.id != conversationId) return conversation;
+          final cleaned = {
+            for (final e in roles.entries)
+              if (e.value.trim().isNotEmpty) e.key: e.value.trim()
+          };
+          updated = conversation.copyWith(memberRoles: cleaned);
+          return updated!;
+        }).toList();
+        if (updated == null) return null;
+        await _persist(next);
+        return updated;
       });
 
   /// Appends one message and returns the updated conversation, or null
@@ -301,6 +376,71 @@ class ConversationRepository {
         final conversations = await loadConversations();
         await _persist(
             conversations.where((c) => c.id != conversationId).toList());
+      });
+
+  /// Rename sync + legacy self-heal. Given current member names by id,
+  /// fixes every stored copy of a member name: single-chat titles, group
+  /// titles that still contain the old name (derived from message sender
+  /// snapshots), message sender names and quoted sender names. Persists
+  /// when anything changed and returns the healed conversations, so any
+  /// page loading through here shows current names immediately — a
+  /// member renamed in settings no longer leaves a stale single chat
+  /// titled with the old name.
+  Future<List<Conversation>> syncMemberNames(
+          Map<String, String> namesById) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        if (namesById.isEmpty) return conversations;
+        var changed = false;
+        final next = conversations.map((conversation) {
+          var title = conversation.title;
+          if (conversation.type == ConversationType.single &&
+              conversation.memberIds.length == 1) {
+            final current = namesById[conversation.memberIds.single];
+            if (current != null && current != title) title = current;
+          } else if (conversation.isGroup) {
+            // Auto-named groups embed member names in the title; swap any
+            // old name (from sender snapshots) for the current one.
+            for (final message in conversation.messages) {
+              final current = namesById[message.senderId];
+              if (current != null &&
+                  message.senderName.isNotEmpty &&
+                  message.senderName != current &&
+                  title.contains(message.senderName)) {
+                title = title.replaceAll(message.senderName, current);
+              }
+            }
+          }
+          String? effectiveName(String? memberId) {
+            if (memberId == null) return null;
+            final role = conversation.memberRoles[memberId]?.trim();
+            if (conversation.isGroup && role != null && role.isNotEmpty) {
+              return role;
+            }
+            return namesById[memberId];
+          }
+
+          final messages = conversation.messages.map((message) {
+            final sender = effectiveName(message.senderId);
+            final quoted = effectiveName(message.quotedSenderId);
+            if ((sender == null || sender == message.senderName) &&
+                (quoted == null || quoted == message.quotedSenderName)) {
+              return message;
+            }
+            return message.copyWith(
+                senderName: sender, quotedSenderName: quoted);
+          }).toList();
+          final messagesChanged = !identical(messages, conversation.messages) &&
+              List.generate(messages.length, (i) => i)
+                  .any((i) => !identical(messages[i], conversation.messages[i]));
+          if (title == conversation.title && !messagesChanged) {
+            return conversation;
+          }
+          changed = true;
+          return conversation.copyWith(title: title, messages: messages);
+        }).toList();
+        if (changed) await _persist(next);
+        return next;
       });
 
   /// Member cleanup: the member's single chat is deleted and the member is
