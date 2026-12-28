@@ -366,4 +366,96 @@ void main() {
             .id,
         'm1');
   });
+
+  testWidgets('long press any message opens reply/copy/select/share menu',
+      (tester) async {
+    final repository = ConversationRepository();
+    final conversation =
+        await repository.ensureSingleChat(memberId: 'm1', memberName: '甲');
+    await tester.pumpWidget(MaterialApp(
+      home: ChatPage(
+        conversationId: conversation.id,
+        replyFn: (member, messages) async => '成员回复内容',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await _send(tester, '我的消息');
+
+    // Own message long-press: menu, not direct copy.
+    await tester.longPress(find.text('我的消息'));
+    await tester.pumpAndSettle();
+    for (final label in ['回复', '复制', '选择', '分享']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    await tester.tap(find.text('回复'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('引用 我'), findsOneWidget);
+
+    // Member message long-press: same menu; 选择 opens selection sheet.
+    await tester.longPress(find.text('成员回复内容'));
+    await tester.pumpAndSettle();
+    expect(find.text('回复'), findsOneWidget);
+    await tester.tap(find.text('选择'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
+    expect(find.text('成员回复内容'), findsWidgets);
+  });
+
+  test('role definition enters system prompt, group overrides default', () {
+    const member = ModelMemberConfig(
+        id: 'm1',
+        name: '甲',
+        modelId: 'model-a',
+        apiProfileId: 'p1',
+        apiProfileName: '主配置',
+        roleDefinition: '默认人设：严谨审查员');
+    const single = Conversation(
+      id: 's1',
+      type: ConversationType.single,
+      title: '甲',
+      memberIds: ['m1'],
+      messages: [],
+      createdAtMillis: 1,
+      updatedAtMillis: 1,
+    );
+    final singleCtx =
+        buildChatContext(conversation: single, member: member, roster: [member]);
+    expect(singleCtx.first['content'], contains('默认人设：严谨审查员'));
+
+    const group = Conversation(
+      id: 'g1',
+      type: ConversationType.group,
+      title: '讨论组',
+      memberIds: ['m1', 'm2'],
+      memberRoles: {'m1': '主持人'},
+      memberRoleDefinitions: {'m1': '群内人设：只汇总不表态'},
+      messages: [],
+      createdAtMillis: 1,
+      updatedAtMillis: 1,
+    );
+    final groupCtx = buildChatContext(
+        conversation: group, member: member, roster: [member, _members[1]]);
+    expect(groupCtx.first['content'], contains('群内人设：只汇总不表态'));
+    expect(groupCtx.first['content'], isNot(contains('默认人设')));
+
+    // Legacy JSON without roleDefinition still loads.
+    final legacy = ModelMemberConfig.fromJson({
+      'id': 'x',
+      'name': '旧成员',
+      'modelId': 'm',
+      'apiProfileId': 'p',
+      'apiProfileName': '配置',
+    });
+    expect(legacy.roleDefinition, '');
+    final legacyGroup = Conversation.fromJson({
+      'id': 'g',
+      'type': 'group',
+      'title': '旧群',
+      'memberIds': ['m1'],
+      'messages': [],
+      'createdAtMillis': 1,
+      'updatedAtMillis': 1,
+    });
+    expect(legacyGroup.memberRoleDefinitions, isEmpty);
+  });
 }

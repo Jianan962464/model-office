@@ -189,7 +189,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
     final conversation = await _conversations.createGroup(
         title: draft.title,
         memberIds: draft.memberIds,
-        memberRoles: draft.roles);
+        memberRoles: draft.roles,
+        memberRoleDefinitions: draft.roleDefinitions);
     if (!mounted) return;
     await _openChat(conversation.id);
   }
@@ -266,11 +267,17 @@ class _ConversationsPageState extends State<ConversationsPage> {
                   child: TextField(
                     controller: _search,
                     keyboardType: TextInputType.text,
+                    textAlignVertical: TextAlignVertical.center,
+                    style: const TextStyle(
+                        fontSize: 14, height: 1, color: ink),
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       hintText: '搜索成员或会话内容',
                       border: InputBorder.none,
-                      hintStyle: TextStyle(fontSize: 14, color: muted),
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                      hintStyle:
+                          TextStyle(fontSize: 14, height: 1, color: muted),
                     ),
                   ),
                 ),
@@ -489,10 +496,14 @@ class _ConversationRow extends StatelessWidget {
 
 class _GroupDraft {
   const _GroupDraft(
-      {required this.title, required this.memberIds, this.roles = const {}});
+      {required this.title,
+      required this.memberIds,
+      this.roles = const {},
+      this.roleDefinitions = const {}});
   final String title;
   final List<String> memberIds;
   final Map<String, String> roles;
+  final Map<String, String> roleDefinitions;
 }
 
 class _GroupComposer extends StatefulWidget {
@@ -506,14 +517,21 @@ class _GroupComposerState extends State<_GroupComposer> {
   final _title = TextEditingController();
   final Set<String> _selected = {};
   final Map<String, TextEditingController> _roles = {};
+  final Map<String, TextEditingController> _roleDefinitions = {};
 
   TextEditingController _roleController(String memberId) =>
       _roles.putIfAbsent(memberId, TextEditingController.new);
+
+  TextEditingController _roleDefinitionController(String memberId) =>
+      _roleDefinitions.putIfAbsent(memberId, TextEditingController.new);
 
   @override
   void dispose() {
     _title.dispose();
     for (final controller in _roles.values) {
+      controller.dispose();
+    }
+    for (final controller in _roleDefinitions.values) {
       controller.dispose();
     }
     super.dispose();
@@ -591,17 +609,31 @@ class _GroupComposerState extends State<_GroupComposer> {
                     )),
                 if (_selected.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  const FieldLabel('群内角色名（可选，只在本群生效）'),
+                  const FieldLabel('群内角色（可选，只在本群生效）'),
                   ...widget.members
                       .where((member) => _selected.contains(member.id))
                       .map((member) => Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: TextField(
-                              controller: _roleController(member.id),
-                              keyboardType: TextInputType.text,
-                              decoration: appInputDecoration(
-                                  '${member.displayName} 的角色，如：主持人、审查员'),
-                            ),
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TextField(
+                                    controller: _roleController(member.id),
+                                    keyboardType: TextInputType.text,
+                                    decoration: appInputDecoration(
+                                        '${member.displayName} 的角色名，如：主持人、审查员'),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller:
+                                        _roleDefinitionController(member.id),
+                                    keyboardType: TextInputType.multiline,
+                                    minLines: 2,
+                                    maxLines: 4,
+                                    decoration: appInputDecoration(
+                                        '角色定义（一段话人设/职责，留空用成员默认）'),
+                                  ),
+                                ]),
                           )),
                 ],
                 const SizedBox(height: 14),
@@ -626,6 +658,11 @@ class _GroupComposerState extends State<_GroupComposer> {
                                       roles: {
                                         for (final m in chosen)
                                           m.id: _roleController(m.id).text
+                                      },
+                                      roleDefinitions: {
+                                        for (final m in chosen)
+                                          m.id: _roleDefinitionController(m.id)
+                                              .text
                                       }));
                             }
                           : null,

@@ -50,13 +50,23 @@ List<Map<String, Object?>> buildChatContext({
       .where((item) => item.id != member.id)
       .map((item) => conversationDisplayName(conversation, item))
       .join('、');
+  // Role definition: group assignment overrides the member default;
+  // single chat uses the member default. Empty = no persona paragraph.
+  final groupDefinition =
+      conversation.memberRoleDefinitions[member.id]?.trim() ?? '';
+  final definition = conversation.isGroup && groupDefinition.isNotEmpty
+      ? groupDefinition
+      : member.roleDefinition.trim();
+  final persona = definition.isEmpty ? '' : '你的角色定义：$definition\n';
   final system = conversation.isGroup
       ? '你是「${conversationDisplayName(conversation, member)}」'
           '（成员 ${member.displayName}，底层模型 ${member.modelId}），'
           'Model Office 群聊「${conversation.title}」的成员。群里还有：$others。'
+          '$persona'
           '只以你自己的身份回复，不要冒充其他成员，不要替别人发言。'
           '区分事实、推断与未知项，不要编造来源。'
       : '你是「${member.displayName}」，Model Office 的模型成员，底层模型 ${member.modelId}。'
+          '$persona'
           '直接、清楚地回答，区分事实、推断与未知项，不要编造来源。';
   final history = conversation.messages.where((m) => !m.isError).toList();
   final recent =
@@ -301,8 +311,9 @@ class _ChatPageState extends State<ChatPage> {
     }));
   }
 
-  /// Long-press menu on any message: copy or quote it (own messages,
-  /// member replies and host summaries alike).
+  /// Long-press menu on any message, Muse style: 回复 (quote), 复制,
+  /// 选择 (text-selection sheet), 分享 (system share panel). Works on
+  /// own, member and host-summary messages, single and group alike.
   Future<void> _messageMenu(ChatMessage message) async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -310,38 +321,108 @@ class _ChatPageState extends State<ChatPage> {
       builder: (sheetContext) => SafeArea(
         top: false,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          decoration: const BoxDecoration(
-              color: canvas,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 8)),
+            ],
+          ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(CupertinoIcons.doc_on_doc, color: ink),
-              title: const Text('复制'),
-              onTap: () => Navigator.pop(sheetContext, 'copy'),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(CupertinoIcons.quote_bubble, color: ink),
-              title: const Text('引用'),
-              onTap: () => Navigator.pop(sheetContext, 'quote'),
-            ),
+            _menuRow(sheetContext, CupertinoIcons.arrowshape_turn_up_left,
+                '回复', 'quote'),
+            _menuRow(
+                sheetContext, CupertinoIcons.doc_on_doc, '复制', 'copy'),
+            _menuRow(sheetContext, CupertinoIcons.text_cursor, '选择',
+                'select'),
+            _menuRow(
+                sheetContext, CupertinoIcons.share, '分享', 'share'),
           ]),
         ),
       ),
     );
     if (!mounted || action == null) return;
-    if (action == 'copy') {
-      await Clipboard.setData(ClipboardData(text: message.content));
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
-      }
-    } else {
-      setState(() => _pendingQuote = message);
+    switch (action) {
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: message.content));
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
+        }
+      case 'quote':
+        setState(() => _pendingQuote = message);
+      case 'select':
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (sheetContext) => SafeArea(
+            top: false,
+            child: Container(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(sheetContext).height * .8),
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: const [
+                  BoxShadow(
+                      color: Color(0x1F000000),
+                      blurRadius: 24,
+                      offset: Offset(0, 8)),
+                ],
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('长按框选要复制的文字',
+                    style: TextStyle(fontSize: 12, color: muted)),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: SelectableText(message.content,
+                        style: const TextStyle(
+                            fontSize: 15, height: 1.55, color: ink)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        );
+      case 'share':
+        try {
+          await const MethodChannel('modeloffice/files')
+              .invokeMethod('shareText', {'text': message.content});
+        } catch (_) {
+          // No native share panel (tests/desktop): fall back to copy.
+          await Clipboard.setData(ClipboardData(text: message.content));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('分享不可用，已复制到剪切板')));
+          }
+        }
     }
   }
+
+  Widget _menuRow(
+          BuildContext sheetContext, IconData icon, String label, String value) =>
+      InkWell(
+        onTap: () => Navigator.pop(sheetContext, value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          child: Row(children: [
+            Icon(icon, size: 20, color: ink),
+            const SizedBox(width: 14),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w500, color: ink)),
+          ]),
+        ),
+      );
 
   Future<void> _addAttachments() async {
     if (_pendingAttachments.length >= maxChatAttachments) {
@@ -366,6 +447,11 @@ class _ChatPageState extends State<ChatPage> {
       for (final m in roster)
         m.id: TextEditingController(text: conversation.memberRoles[m.id] ?? '')
     };
+    final definitionControllers = {
+      for (final m in roster)
+        m.id: TextEditingController(
+            text: conversation.memberRoleDefinitions[m.id] ?? '')
+    };
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -383,23 +469,36 @@ class _ChatPageState extends State<ChatPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('群设置 · 角色名',
+                  const Text('群设置 · 角色',
                       style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                           color: ink)),
                   const SizedBox(height: 6),
-                  const Text('角色名只在本群显示；留空显示成员自定义名，不影响单聊。',
+                  const Text('角色名与角色定义只在本群生效；定义留空用成员默认角色定义，不影响单聊。',
                       style: TextStyle(fontSize: 12, color: muted)),
                   const SizedBox(height: 16),
                   ...roster.map((member) => Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: TextField(
-                          controller: controllers[member.id],
-                          keyboardType: TextInputType.text,
-                          decoration: appInputDecoration(
-                              '${member.displayName}（${member.modelId}）的角色，如：主持人'),
-                        ),
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextField(
+                                controller: controllers[member.id],
+                                keyboardType: TextInputType.text,
+                                decoration: appInputDecoration(
+                                    '${member.displayName}（${member.modelId}）的角色名，如：主持人'),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: definitionControllers[member.id],
+                                keyboardType: TextInputType.multiline,
+                                minLines: 2,
+                                maxLines: 4,
+                                decoration: appInputDecoration(
+                                    '角色定义（一段话人设/职责，留空用成员默认）'),
+                              ),
+                            ]),
                       )),
                   const SizedBox(height: 8),
                   SizedBox(
@@ -412,7 +511,7 @@ class _ChatPageState extends State<ChatPage> {
                             shape: RoundedRectangleBorder(
                                 borderRadius:
                                     BorderRadius.circular(buttonRadius))),
-                        child: const Text('保存角色名'),
+                        child: const Text('保存角色'),
                       )),
                 ]),
           ),
@@ -420,8 +519,12 @@ class _ChatPageState extends State<ChatPage> {
       ),
     );
     if (saved != true || !mounted) return;
-    await _conversations.updateGroupRoles(conversation.id,
-        {for (final e in controllers.entries) e.key: e.value.text});
+    await _conversations.updateGroupRoles(
+        conversation.id,
+        {for (final e in controllers.entries) e.key: e.value.text},
+        definitions: {
+          for (final e in definitionControllers.entries) e.key: e.value.text
+        });
     // Reload through sync so history sender names follow the roles.
     await _load();
   }
@@ -897,7 +1000,9 @@ class _MessageBubble extends StatelessWidget {
                     if (message.content.trim().isNotEmpty) ...[
                       if (message.attachments.isNotEmpty)
                         const SizedBox(height: 8),
-                      CopyableText(message.content,
+                      // Plain Text: CopyableText's own long-press would
+                      // win the gesture arena over the bubble menu.
+                      Text(message.content,
                           style: const TextStyle(
                               fontSize: 15, height: 1.5, color: ink)),
                     ],
@@ -962,7 +1067,7 @@ class _MessageBubble extends StatelessWidget {
             if (message.isError)
               const Padding(
                 padding: EdgeInsets.only(left: 6, top: 5),
-                child: Text('长按可复制完整错误',
+                child: Text('长按可复制或引用',
                     style: TextStyle(fontSize: 10, color: muted)),
               ),
           ]),
@@ -1041,7 +1146,7 @@ class _MarkdownText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!_marker.hasMatch(text)) return CopyableText(text, style: style);
+    if (!_marker.hasMatch(text)) return Text(text, style: style);
     final blocks = <Widget>[];
     final lines = text.split('\n');
     var i = 0;
@@ -1093,23 +1198,15 @@ class _MarkdownText extends StatelessWidget {
       }
       i++;
     }
-    return GestureDetector(
-      onLongPress: () async {
-        await Clipboard.setData(ClipboardData(text: text));
-        if (context.mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
-        }
-      },
-      child: Column(
+    // No own long-press here: the bubble's menu (copy + quote) owns it.
+    return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (var b = 0; b < blocks.length; b++) ...[
-              if (b > 0) const SizedBox(height: 8),
-              blocks[b],
-            ],
-          ]),
-    );
+        for (var b = 0; b < blocks.length; b++) ...[
+          if (b > 0) const SizedBox(height: 8),
+          blocks[b],
+        ],
+      ]);
   }
 
   TextSpan _inline(String source) {

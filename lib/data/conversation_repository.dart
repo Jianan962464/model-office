@@ -150,6 +150,7 @@ class Conversation {
     required this.createdAtMillis,
     required this.updatedAtMillis,
     this.memberRoles = const {},
+    this.memberRoleDefinitions = const {},
   });
 
   final String id;
@@ -161,6 +162,11 @@ class Conversation {
   /// inside this group; single-chat identity stays the member's own
   /// custom/model name. Absent/empty = show the member's display name.
   final Map<String, String> memberRoles;
+
+  /// Per-group role definitions by member id (one-paragraph persona/
+  /// duties). Sent as system prompt in this group, overriding the
+  /// member's default definition. Empty = member default applies.
+  final Map<String, String> memberRoleDefinitions;
   final List<ChatMessage> messages;
   final int createdAtMillis;
   final int updatedAtMillis;
@@ -174,6 +180,7 @@ class Conversation {
     List<ChatMessage>? messages,
     int? updatedAtMillis,
     Map<String, String>? memberRoles,
+    Map<String, String>? memberRoleDefinitions,
   }) =>
       Conversation(
         id: id,
@@ -181,6 +188,8 @@ class Conversation {
         title: title ?? this.title,
         memberIds: memberIds ?? this.memberIds,
         memberRoles: memberRoles ?? this.memberRoles,
+        memberRoleDefinitions:
+            memberRoleDefinitions ?? this.memberRoleDefinitions,
         messages: messages ?? this.messages,
         createdAtMillis: createdAtMillis,
         updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
@@ -192,6 +201,8 @@ class Conversation {
         'title': title,
         'memberIds': memberIds,
         if (memberRoles.isNotEmpty) 'memberRoles': memberRoles,
+        if (memberRoleDefinitions.isNotEmpty)
+          'memberRoleDefinitions': memberRoleDefinitions,
         'messages': messages.map((item) => item.toJson()).toList(),
         'createdAtMillis': createdAtMillis,
         'updatedAtMillis': updatedAtMillis,
@@ -209,6 +220,10 @@ class Conversation {
         memberRoles: (json['memberRoles'] as Map?)?.map(
                 (k, v) => MapEntry(k.toString(), v.toString())) ??
             const {},
+        memberRoleDefinitions:
+            (json['memberRoleDefinitions'] as Map?)?.map(
+                    (k, v) => MapEntry(k.toString(), v.toString())) ??
+                const {},
         messages: (json['messages'] as List? ?? const [])
             .whereType<Map>()
             .map(
@@ -309,6 +324,7 @@ class ConversationRepository {
     required String title,
     required List<String> memberIds,
     Map<String, String> memberRoles = const {},
+    Map<String, String> memberRoleDefinitions = const {},
   }) =>
       _serialized(() async {
         final conversations = await loadConversations();
@@ -322,6 +338,10 @@ class ConversationRepository {
             for (final e in memberRoles.entries)
               if (e.value.trim().isNotEmpty) e.key: e.value.trim()
           },
+          memberRoleDefinitions: {
+            for (final e in memberRoleDefinitions.entries)
+              if (e.value.trim().isNotEmpty) e.key: e.value.trim()
+          },
           messages: const [],
           createdAtMillis: now,
           updatedAtMillis: now,
@@ -333,7 +353,8 @@ class ConversationRepository {
   /// Sets per-group role names; empty values clear that member's role.
   /// Sender names in history follow the new role/display name.
   Future<Conversation?> updateGroupRoles(
-          String conversationId, Map<String, String> roles) =>
+          String conversationId, Map<String, String> roles,
+          {Map<String, String>? definitions}) =>
       _serialized(() async {
         final conversations = await loadConversations();
         Conversation? updated;
@@ -343,7 +364,15 @@ class ConversationRepository {
             for (final e in roles.entries)
               if (e.value.trim().isNotEmpty) e.key: e.value.trim()
           };
-          updated = conversation.copyWith(memberRoles: cleaned);
+          updated = conversation.copyWith(
+            memberRoles: cleaned,
+            memberRoleDefinitions: definitions == null
+                ? null
+                : {
+                    for (final e in definitions.entries)
+                      if (e.value.trim().isNotEmpty) e.key: e.value.trim()
+                  },
+          );
           return updated!;
         }).toList();
         if (updated == null) return null;

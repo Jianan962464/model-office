@@ -160,10 +160,12 @@ void main() {
         .widgetList<TextField>(find.descendant(
             of: find.byType(BottomSheet), matching: find.byType(TextField)))
         .toList();
-    // Member name, model ID, override Base URL, override API Key.
-    expect(fields.length, 4);
+    // Member name, role definition, model ID, override Base URL,
+    // override API Key.
+    expect(fields.length, 5);
     for (final field in fields) {
-      expect(field.keyboardType, TextInputType.text);
+      expect(field.keyboardType,
+          anyOf(TextInputType.text, TextInputType.multiline));
       expect(field.enableSuggestions, isNot(isFalse));
       expect(field.autocorrect, isNot(isFalse));
       expect(field.obscureText, isFalse);

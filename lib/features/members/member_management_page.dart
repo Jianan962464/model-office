@@ -631,6 +631,7 @@ class _MemberEditor extends StatefulWidget {
 
 class _MemberEditorState extends State<_MemberEditor> {
   final _name = TextEditingController();
+  final _roleDefinition = TextEditingController();
   final _model = TextEditingController();
   final _baseUrlOverride = TextEditingController();
   final _apiKeyOverride = TextEditingController();
@@ -658,6 +659,7 @@ class _MemberEditorState extends State<_MemberEditor> {
         .map((id) => ModelOption(id: id))
         .toList();
     _name.text = existing?.name ?? '';
+    _roleDefinition.text = existing?.roleDefinition ?? '';
     _model.text = existing?.modelId ?? _selectedProfile.defaultModel ?? '';
     _baseUrlOverride.text = existing?.baseUrlOverride ?? '';
     _apiKeyOverride.text = widget.existingOverrideKey ?? '';
@@ -666,6 +668,7 @@ class _MemberEditorState extends State<_MemberEditor> {
   @override
   void dispose() {
     _name.dispose();
+    _roleDefinition.dispose();
     _model.dispose();
     _baseUrlOverride.dispose();
     _apiKeyOverride.dispose();
@@ -732,6 +735,7 @@ class _MemberEditorState extends State<_MemberEditor> {
               ? null
               : _baseUrlOverride.text.trim(),
           hasApiKeyOverride: overrideKey.isNotEmpty,
+          roleDefinition: _roleDefinition.text.trim(),
         ));
   }
 
@@ -755,6 +759,15 @@ class _MemberEditorState extends State<_MemberEditor> {
               onChanged: (_) => setState(() {}),
               decoration:
                   appInputDecoration('例如：001、研究员；留空显示模型名')),
+          const SizedBox(height: 20),
+          const FieldLabel('默认角色定义（可选）'),
+          TextField(
+              controller: _roleDefinition,
+              keyboardType: TextInputType.multiline,
+              minLines: 2,
+              maxLines: 4,
+              decoration: appInputDecoration(
+                  '一段话人设/职责，如：你是严谨的审查员，先查证据再下结论。单聊生效，群聊/任务分配可覆盖')),
           const SizedBox(height: 20),
           const FieldLabel('API 配置'),
           DropdownButtonFormField<String>(

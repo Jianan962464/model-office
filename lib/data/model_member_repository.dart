@@ -11,6 +11,7 @@ class ModelMemberConfig {
     required this.apiProfileName,
     this.baseUrlOverride,
     this.hasApiKeyOverride = false,
+    this.roleDefinition = '',
   });
 
   final String id;
@@ -20,6 +21,10 @@ class ModelMemberConfig {
   final String apiProfileName;
   final String? baseUrlOverride;
   final bool hasApiKeyOverride;
+
+  /// Default role definition (one-paragraph persona/duties), sent as
+  /// system prompt in single chat; group/task assignments override it.
+  final String roleDefinition;
 
   /// Single-chat identity: custom name when set, otherwise the model
   /// itself. Group role names live on the conversation, not here.
@@ -33,6 +38,8 @@ class ModelMemberConfig {
         'apiProfileName': apiProfileName,
         'baseUrlOverride': baseUrlOverride,
         'hasApiKeyOverride': hasApiKeyOverride,
+        if (roleDefinition.trim().isNotEmpty)
+          'roleDefinition': roleDefinition,
       };
 
   factory ModelMemberConfig.fromJson(Map<String, dynamic> json) =>
@@ -44,6 +51,7 @@ class ModelMemberConfig {
         apiProfileName: json['apiProfileName'] as String,
         baseUrlOverride: json['baseUrlOverride'] as String?,
         hasApiKeyOverride: json['hasApiKeyOverride'] as bool? ?? false,
+        roleDefinition: json['roleDefinition'] as String? ?? '',
       );
 }
 

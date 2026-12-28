@@ -195,6 +195,15 @@ class MainActivity : FlutterActivity() {
                         }
                         startActivityForResult(intent, REQUEST_PICK)
                     }
+                    "shareText" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        startActivity(Intent.createChooser(intent, "分享"))
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
