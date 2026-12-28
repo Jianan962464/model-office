@@ -4,6 +4,42 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum ConversationType { single, group }
 
+/// One attachment on a user message. Images live as files in the app
+/// documents directory ([path] only, never base64 in SharedPreferences);
+/// text files keep their (capped) content inline.
+class ChatAttachment {
+  const ChatAttachment({
+    required this.name,
+    required this.mime,
+    required this.isImage,
+    this.path,
+    this.textContent,
+  });
+
+  final String name;
+  final String mime;
+  final bool isImage;
+  final String? path;
+  final String? textContent;
+
+  Map<String, Object?> toJson() => {
+        'name': name,
+        'mime': mime,
+        'isImage': isImage,
+        if (path != null) 'path': path,
+        if (textContent != null) 'textContent': textContent,
+      };
+
+  factory ChatAttachment.fromJson(Map<String, dynamic> json) =>
+      ChatAttachment(
+        name: json['name'] as String? ?? '附件',
+        mime: json['mime'] as String? ?? 'application/octet-stream',
+        isImage: json['isImage'] as bool? ?? false,
+        path: json['path'] as String?,
+        textContent: json['textContent'] as String?,
+      );
+}
+
 /// One message in a conversation. [senderId] is [ChatMessage.userSenderId]
 /// for the user, otherwise the model member id. Sender name is snapshotted
 /// so history stays readable after a member is renamed or deleted.
@@ -16,6 +52,7 @@ class ChatMessage {
     required this.createdAtMillis,
     this.isError = false,
     this.isHostSummary = false,
+    this.attachments = const [],
   });
 
   static const userSenderId = 'user';
@@ -34,6 +71,8 @@ class ChatMessage {
   /// Original member messages are never replaced by it.
   final bool isHostSummary;
 
+  final List<ChatAttachment> attachments;
+
   bool get isUser => senderId == userSenderId;
 
   Map<String, Object?> toJson() => {
@@ -44,6 +83,8 @@ class ChatMessage {
         'createdAtMillis': createdAtMillis,
         'isError': isError,
         'isHostSummary': isHostSummary,
+        if (attachments.isNotEmpty)
+          'attachments': attachments.map((a) => a.toJson()).toList(),
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -54,6 +95,11 @@ class ChatMessage {
         createdAtMillis: json['createdAtMillis'] as int? ?? 0,
         isError: json['isError'] as bool? ?? false,
         isHostSummary: json['isHostSummary'] as bool? ?? false,
+        attachments: (json['attachments'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) =>
+                ChatAttachment.fromJson(Map<String, dynamic>.from(item)))
+            .toList(),
       );
 }
 

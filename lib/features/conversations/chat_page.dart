@@ -1,15 +1,22 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../data/conversation_repository.dart';
 import '../../data/model_member_repository.dart';
+import 'attachment_picker.dart';
 import 'chat_member_invoker.dart';
+
+const _chatBackground = Color(0xFFFAFAFC);
+const _ownBubble = Color(0xFFD9E9FF);
+const _memberBubble = Color(0xFFEFF1F4);
+const _inputFill = Color(0xFFF1F3F6);
 
 /// Sends one turn to a member and returns the reply text. Injectable so
 /// widget tests can drive the page without a network.
 typedef ChatReplyFn = Future<String> Function(
-    ModelMemberConfig member, List<Map<String, String>> messages);
+    ModelMemberConfig member, List<Map<String, Object?>> messages);
 
 /// Members explicitly @-mentioned in [text], in roster order.
 List<ModelMemberConfig> mentionedMembers(
@@ -20,7 +27,7 @@ List<ModelMemberConfig> mentionedMembers(
 /// The member's own past replies are assistant turns; the user and other
 /// members are user turns, other members prefixed with their name so the
 /// model can tell speakers apart. Error entries never enter context.
-List<Map<String, String>> buildChatContext({
+List<Map<String, Object?>> buildChatContext({
   required Conversation conversation,
   required ModelMemberConfig member,
   required List<ModelMemberConfig> roster,
@@ -43,7 +50,8 @@ List<Map<String, String>> buildChatContext({
     {'role': 'system', 'content': system},
     for (final message in recent)
       if (message.isUser)
-        {'role': 'user', 'content': message.content}
+        {'role': 'user',
+          'content': attachmentContentParts(message.content, message.attachments)}
       else if (message.senderId == member.id && !message.isHostSummary)
         {'role': 'assistant', 'content': message.content}
       else
@@ -57,7 +65,7 @@ List<Map<String, String>> buildChatContext({
 
 /// Prompt asking [host] to summarize the group transcript. The summary is
 /// appended as a new message; original member replies stay untouched.
-List<Map<String, String>> buildHostSummaryPrompt({
+List<Map<String, Object?>> buildHostSummaryPrompt({
   required Conversation conversation,
   required ModelMemberConfig host,
 }) {
@@ -102,6 +110,7 @@ class _ChatPageState extends State<ChatPage> {
   List<ModelMemberConfig> _allMembers = [];
   bool _loading = true;
   final Set<String> _pendingIds = {};
+  final List<ChatAttachment> _pendingAttachments = [];
 
   bool get _busy => _pendingIds.isNotEmpty;
 
@@ -175,6 +184,7 @@ class _ChatPageState extends State<ChatPage> {
     required String content,
     bool isError = false,
     bool isHostSummary = false,
+    List<ChatAttachment> attachments = const [],
   }) =>
       ChatMessage(
         id: ConversationRepository.newId('msg'),
@@ -184,15 +194,25 @@ class _ChatPageState extends State<ChatPage> {
         createdAtMillis: DateTime.now().millisecondsSinceEpoch,
         isError: isError,
         isHostSummary: isHostSummary,
+        attachments: attachments,
       );
 
   Future<void> _send() async {
     final conversation = _conversation;
     final text = _input.text.trim();
-    if (conversation == null || text.isEmpty || _busy) return;
+    if (conversation == null ||
+        (text.isEmpty && _pendingAttachments.isEmpty) ||
+        _busy) {
+      return;
+    }
+    final attachments = List<ChatAttachment>.of(_pendingAttachments);
     _input.clear();
+    setState(_pendingAttachments.clear);
     await _append(_message(
-        senderId: ChatMessage.userSenderId, senderName: '我', content: text));
+        senderId: ChatMessage.userSenderId,
+        senderName: '我',
+        content: text,
+        attachments: attachments));
     if (!mounted || _conversation == null) return;
 
     final roster = _roster;
@@ -241,6 +261,20 @@ class _ChatPageState extends State<ChatPage> {
         if (mounted) setState(() => _pendingIds.remove(member.id));
       }
     }));
+  }
+
+  Future<void> _addAttachments() async {
+    if (_pendingAttachments.length >= maxChatAttachments) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('一次最多添加 6 个附件。')));
+      return;
+    }
+    final picked = await pickChatAttachments(context);
+    if (!mounted || picked.isEmpty) return;
+    setState(() {
+      _pendingAttachments.addAll(
+          picked.take(maxChatAttachments - _pendingAttachments.length));
+    });
   }
 
   Future<void> _pickHost() async {
@@ -412,9 +446,12 @@ class _ChatPageState extends State<ChatPage> {
     final canSend = conversation != null && roster.isNotEmpty;
 
     return Scaffold(
-      backgroundColor: canvas,
+      backgroundColor: _chatBackground,
       appBar: AppBar(
-        backgroundColor: canvas,
+        backgroundColor: _chatBackground,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        shape: const Border(bottom: BorderSide(color: Color(0xFFF0F1F4))),
         foregroundColor: ink,
         elevation: 0,
         titleSpacing: 0,
@@ -445,10 +482,16 @@ class _ChatPageState extends State<ChatPage> {
         ]),
         actions: [
           if (conversation?.isGroup == true)
-            IconButton(
-              tooltip: '主持人总结',
-              onPressed: _busy ? null : _pickHost,
-              icon: const Icon(CupertinoIcons.doc_text, size: 21),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: IconButton(
+                tooltip: '主持人总结',
+                onPressed: _busy ? null : _pickHost,
+                style: IconButton.styleFrom(
+                    backgroundColor: _inputFill,
+                    shape: const CircleBorder()),
+                icon: const Icon(CupertinoIcons.doc_text, size: 19),
+              ),
             ),
           const SizedBox(width: 4),
         ],
@@ -474,90 +517,126 @@ class _ChatPageState extends State<ChatPage> {
       Conversation conversation, List<ModelMemberConfig> roster) {
     final pending = roster.where((m) => _pendingIds.contains(m.id)).toList();
     if (conversation.messages.isEmpty && pending.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(pageHorizontalPadding),
-        child: EmptyState(
-          icon: CupertinoIcons.chat_bubble_2,
-          title:
-              conversation.isGroup ? '开始群聊讨论' : '开始和 ${conversation.title} 对话',
-          detail: conversation.isGroup
-              ? '发一条消息，@ 成员指定回复；不 @ 则全员并行回复。讨论后可用右上角主持人总结。'
-              : '历史记录会保存在本机，下次进入继续聊。长按任意消息可复制。',
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 40),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(
+              conversation.isGroup
+                  ? '开始群聊讨论'
+                  : '开始和 ${conversation.title} 对话',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: muted),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              conversation.isGroup
+                  ? '@ 成员指定回复，不 @ 全员并行回复'
+                  : '历史保存在本机 · 长按消息可复制',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11, color: Color(0xFFB4BCC8)),
+            ),
+          ]),
         ),
       );
     }
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(
-          pageHorizontalPadding, 12, pageHorizontalPadding, 16),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
       itemCount: conversation.messages.length + pending.length,
       itemBuilder: (context, index) {
         if (index >= conversation.messages.length) {
           final member = pending[index - conversation.messages.length];
           return _TypingBubble(member: member);
         }
-        return _MessageBubble(message: conversation.messages[index]);
+        return _MessageBubble(
+            message: conversation.messages[index],
+            showSender: conversation.isGroup);
       },
     );
   }
 
-  Widget _inputBar(Conversation conversation, bool canSend) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: line)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              if (conversation.isGroup)
-                IconButton(
+  Widget _inputBar(Conversation conversation, bool canSend) {
+    final hasText = _input.text.trim().isNotEmpty;
+    final sendEnabled =
+        canSend && !_busy && (hasText || _pendingAttachments.isNotEmpty);
+    return SafeArea(
+      top: false,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (_pendingAttachments.isNotEmpty)
+          PendingAttachmentsRow(
+            attachments: _pendingAttachments,
+            onRemove: (index) =>
+                setState(() => _pendingAttachments.removeAt(index)),
+          ),
+        Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0xFFE7EAF0)),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x0D17243A),
+                  blurRadius: 16,
+                  offset: Offset(0, 4)),
+            ],
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 6, bottom: 4),
+              child: IconButton(
+                tooltip: '添加附件',
+                onPressed: canSend ? _addAttachments : null,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(CupertinoIcons.plus, size: 22, color: muted),
+              ),
+            ),
+            if (conversation.isGroup)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: IconButton(
                   tooltip: '@ 指定成员',
                   onPressed: canSend ? _pickMention : null,
-                  icon: const Icon(CupertinoIcons.at, size: 21, color: ink),
-                ),
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: canvas,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: line),
-                  ),
-                  child: TextField(
-                    controller: _input,
-                    enabled: canSend,
-                    keyboardType: TextInputType.multiline,
-                    textInputAction: TextInputAction.newline,
-                    minLines: 1,
-                    maxLines: 5,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: !canSend
-                          ? '成员已删除，无法发送'
-                          : conversation.isGroup
-                              ? '发消息，@成员 指定回复，不@全员回复'
-                              : '发消息给 ${conversation.title}',
-                      hintStyle: const TextStyle(fontSize: 13, color: muted),
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
-                    ),
-                  ),
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(CupertinoIcons.at, size: 20, color: muted),
                 ),
               ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: canSend && !_busy && _input.text.trim().isNotEmpty
-                    ? _send
-                    : null,
-                child: Container(
-                  width: 40,
-                  height: 40,
+            Expanded(
+              child: TextField(
+                controller: _input,
+                enabled: canSend,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                minLines: 1,
+                maxLines: 5,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(fontSize: 15, height: 1.4, color: ink),
+                decoration: InputDecoration(
+                  hintText: !canSend
+                      ? '成员已删除，无法发送'
+                      : conversation.isGroup
+                          ? '发消息，@成员 指定回复'
+                          : '发消息给 ${conversation.title}',
+                  hintStyle:
+                      const TextStyle(fontSize: 14, color: Color(0xFFA7B0BE)),
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.fromLTRB(
+                      2, 13, 6, 13),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 5, bottom: 5),
+              child: GestureDetector(
+                onTap: sendEnabled ? _send : null,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
-                    color: canSend && !_busy && _input.text.trim().isNotEmpty
-                        ? ink
-                        : const Color(0xFFC9D2E0),
+                    color: sendEnabled ? blue : const Color(0xFFD8DEE8),
                     shape: BoxShape.circle,
                   ),
                   child: _busy
@@ -569,98 +648,98 @@ class _ChatPageState extends State<ChatPage> {
                           size: 18, color: Colors.white),
                 ),
               ),
-            ]),
-          ),
+            ),
+          ]),
         ),
-      );
+        ),
+      ]),
+    );
+  }
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble({required this.message, this.showSender = false});
   final ChatMessage message;
+  final bool showSender;
 
   @override
   Widget build(BuildContext context) {
-    final maxWidth = MediaQuery.sizeOf(context).width * .78;
+    final maxWidth = MediaQuery.sizeOf(context).width * .82;
     if (message.isUser) {
       return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.only(bottom: 16),
         child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: ink,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: CopyableText(message.content,
-                    style: const TextStyle(
-                        fontSize: 14, height: 1.5, color: Colors.white)),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              decoration: BoxDecoration(
+                color: _ownBubble,
+                borderRadius: BorderRadius.circular(20),
               ),
-              const SizedBox(height: 4),
-              Text(formatChatTime(message.createdAtMillis),
-                  style: const TextStyle(fontSize: 10, color: muted)),
-            ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (message.attachments.isNotEmpty)
+                      AttachmentViews(attachments: message.attachments),
+                    if (message.content.trim().isNotEmpty) ...[
+                      if (message.attachments.isNotEmpty)
+                        const SizedBox(height: 8),
+                      CopyableText(message.content,
+                          style: const TextStyle(
+                              fontSize: 15, height: 1.5, color: ink)),
+                    ],
+                  ]),
+            ),
           ),
         ]),
       );
     }
 
+    final showLabel = showSender || message.isHostSummary || message.isError;
     final label = message.isHostSummary
         ? '主持人总结 · ${message.senderName}'
         : message.isError
             ? '${message.senderName} · 回复失败'
             : message.senderName;
     final bubbleColor = message.isError
-        ? const Color(0xFFFFF1F0)
+        ? const Color(0xFFFFF0EF)
         : message.isHostSummary
             ? iconTint
-            : Colors.white;
+            : _memberBubble;
     final textColor = message.isError ? const Color(0xFF9E3D38) : ink;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        MemberAvatar(
-            name: message.senderName, size: 32, available: !message.isError),
-        const SizedBox(width: 9),
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(children: [
         ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(
+            if (showLabel) ...[
+              Padding(
+                padding: const EdgeInsets.only(left: 6, bottom: 5),
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: message.isHostSummary ? blue : muted)),
               ),
-              const SizedBox(width: 7),
-              Text(formatChatTime(message.createdAtMillis),
-                  style: const TextStyle(fontSize: 10, color: muted)),
-            ]),
-            const SizedBox(height: 4),
+            ],
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
               decoration: BoxDecoration(
                 color: bubbleColor,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                    color: message.isError ? const Color(0xFFF3D2CF) : line),
+                borderRadius: BorderRadius.circular(20),
               ),
-              child: CopyableText(message.content,
+              child: _MarkdownText(message.content,
                   style:
-                      TextStyle(fontSize: 14, height: 1.55, color: textColor)),
+                      TextStyle(fontSize: 15, height: 1.55, color: textColor)),
             ),
             if (message.isError)
               const Padding(
-                padding: EdgeInsets.only(top: 4),
+                padding: EdgeInsets.only(left: 6, top: 5),
                 child: Text('长按可复制完整错误',
                     style: TextStyle(fontSize: 10, color: muted)),
               ),
@@ -671,38 +750,170 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
-class _TypingBubble extends StatelessWidget {
+/// Lightweight Markdown for long member replies: headings, bold, inline
+/// code, fenced code blocks and lists. Plain text renders as a single
+/// [CopyableText]; formatted text keeps long-press-to-copy on the whole
+/// raw message.
+class _MarkdownText extends StatelessWidget {
+  const _MarkdownText(this.text, {required this.style});
+  final String text;
+  final TextStyle style;
+
+  static final _marker = RegExp(r'(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|```|>)|\*\*|`');
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_marker.hasMatch(text)) return CopyableText(text, style: style);
+    final blocks = <Widget>[];
+    final lines = text.split('\n');
+    var i = 0;
+    while (i < lines.length) {
+      final line = lines[i];
+      if (line.trim().startsWith('```')) {
+        final code = <String>[];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          code.add(lines[i]);
+          i++;
+        }
+        i++;
+        blocks.add(Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: const Color(0xFF232B3A),
+              borderRadius: BorderRadius.circular(12)),
+          child: Text(code.join('\n'),
+              style: const TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: Color(0xFFE8EDF5),
+                  fontFamily: 'monospace')),
+        ));
+        continue;
+      }
+      if (line.trim().isEmpty) {
+        i++;
+        continue;
+      }
+      final heading = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(line.trim());
+      final bullet = RegExp(r'^[-*+]\s+(.*)$').firstMatch(line.trim());
+      final numbered = RegExp(r'^(\d+)[.)]\s+(.*)$').firstMatch(line.trim());
+      if (heading != null) {
+        blocks.add(Text.rich(_inline(heading.group(2)!),
+            style: style.copyWith(
+                fontSize: heading.group(1)!.length <= 2 ? 17 : 15.5,
+                fontWeight: FontWeight.w700)));
+      } else if (bullet != null || numbered != null) {
+        blocks.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(bullet != null ? '•  ' : '${numbered!.group(1)}.  ',
+              style: style),
+          Expanded(child: Text.rich(_inline((bullet ?? numbered)!.group(bullet != null ? 1 : 2)!), style: style)),
+        ]));
+      } else {
+        blocks.add(Text.rich(_inline(line.trim()), style: style));
+      }
+      i++;
+    }
+    return GestureDetector(
+      onLongPress: () async {
+        await Clipboard.setData(ClipboardData(text: text));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
+        }
+      },
+      child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var b = 0; b < blocks.length; b++) ...[
+              if (b > 0) const SizedBox(height: 8),
+              blocks[b],
+            ],
+          ]),
+    );
+  }
+
+  TextSpan _inline(String source) {
+    final spans = <TextSpan>[];
+    final pattern = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
+    var last = 0;
+    for (final match in pattern.allMatches(source)) {
+      if (match.start > last) {
+        spans.add(TextSpan(text: source.substring(last, match.start)));
+      }
+      if (match.group(1) != null) {
+        spans.add(TextSpan(
+            text: match.group(1),
+            style: const TextStyle(fontWeight: FontWeight.w700)));
+      } else {
+        spans.add(TextSpan(
+            text: match.group(2),
+            style: const TextStyle(
+                fontFamily: 'monospace',
+                backgroundColor: Color(0xFFE2E7EF))));
+      }
+      last = match.end;
+    }
+    if (last < source.length) spans.add(TextSpan(text: source.substring(last)));
+    return TextSpan(children: spans);
+  }
+}
+
+class _TypingBubble extends StatefulWidget {
   const _TypingBubble({required this.member});
   final ModelMemberConfig member;
+  @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          MemberAvatar(name: member.name, size: 32, busy: true),
-          const SizedBox(width: 9),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(member.name,
-                style: const TextStyle(
-                    fontSize: 11, fontWeight: FontWeight.w700, color: muted)),
-            const SizedBox(height: 4),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: line),
-              ),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                    width: 13,
-                    height: 13,
-                    child: CircularProgressIndicator(strokeWidth: 2)),
-                SizedBox(width: 9),
-                Text('正在思考…', style: TextStyle(fontSize: 13, color: muted)),
-              ]),
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: _memberBubble,
+              borderRadius: BorderRadius.circular(20),
             ),
-          ]),
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(3, (index) {
+                    final phase = (_controller.value * 3 - index) % 3;
+                    final lift = phase < 1 ? phase : (phase < 2 ? 2 - phase : 0.0);
+                    return Padding(
+                      padding: EdgeInsets.only(left: index == 0 ? 0 : 5),
+                      child: Opacity(
+                        opacity: .35 + .65 * lift,
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                              color: muted, shape: BoxShape.circle),
+                        ),
+                      ),
+                    );
+                  })),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text('${widget.member.name} 正在回复',
+              style: const TextStyle(fontSize: 11, color: muted)),
         ]),
       );
 }

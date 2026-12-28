@@ -198,9 +198,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: line),
+                color: const Color(0xFFF1F3F6),
+                borderRadius: BorderRadius.circular(999),
               ),
               child: Row(children: [
                 const Icon(CupertinoIcons.search, size: 17, color: muted),
@@ -307,7 +306,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 ...visible.map((conversation) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(bottom: 2),
                       child: _ConversationRow(
                         conversation: conversation,
                         memberNames: _memberNames(conversation),
@@ -319,10 +318,10 @@ class _ConversationsPageState extends State<ConversationsPage> {
                   const SectionHeading('开始单聊', topPadding: 14),
                   ...starters.map((member) => Padding(
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: Surface(
-                          padding: EdgeInsets.zero,
-                          child: ListTile(
-                            leading: MemberAvatar(name: member.name),
+                        child: ListTile(
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 4),
+                            leading: MemberAvatar(name: member.name, size: 46),
                             title: Text(member.name,
                                 style: const TextStyle(
                                     fontSize: 14,
@@ -337,7 +336,6 @@ class _ConversationsPageState extends State<ConversationsPage> {
                             trailing: const Icon(CupertinoIcons.chat_bubble_2,
                                 size: 18, color: blue),
                             onTap: () => _openSingle(member),
-                          ),
                         ),
                       )),
                 ],
@@ -375,50 +373,51 @@ class _ConversationRow extends StatelessWidget {
         : last.isUser
             ? '我：${last.content}'
             : '${last.senderName}：${last.content}';
-    return GestureDetector(
-      onLongPress: onLongPress,
-      child: Surface(
-        padding: EdgeInsets.zero,
-        child: ListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          leading: MemberAvatar(
-              name: conversation.title, available: memberNames.isNotEmpty),
-          title: Row(children: [
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            MemberAvatar(
+                name: conversation.title,
+                size: 46,
+                available: memberNames.isNotEmpty),
+            const SizedBox(width: 13),
             Expanded(
-              child: Text(conversation.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                        child: Text(conversation.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: ink)),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(formatChatTime(conversation.updatedAtMillis),
+                          style:
+                              const TextStyle(fontSize: 11, color: muted)),
+                    ]),
+                    const SizedBox(height: 3),
+                    Text(
+                      conversation.isGroup && memberNames.isNotEmpty
+                          ? '$memberNames · $preview'
+                          : preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: muted),
+                    ),
+                  ]),
             ),
-            if (conversation.isGroup)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                    color: iconTint, borderRadius: BorderRadius.circular(7)),
-                child: Text('群聊 ${conversation.memberIds.length} 人',
-                    style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: blue)),
-              ),
-            const SizedBox(width: 8),
-            Text(formatChatTime(conversation.updatedAtMillis),
-                style: const TextStyle(fontSize: 10, color: muted)),
           ]),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Text(
-              conversation.isGroup && memberNames.isNotEmpty
-                  ? '$memberNames\n$preview'
-                  : preview,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, height: 1.45, color: muted),
-            ),
-          ),
-          onTap: onTap,
         ),
       ),
     );

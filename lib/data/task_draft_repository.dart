@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'conversation_repository.dart' show ChatAttachment;
+
 class TaskRoleDefinition {
   const TaskRoleDefinition({
     required this.id,
@@ -86,6 +88,7 @@ class TaskDraftRecord {
     required this.role,
     this.roles = const [],
     this.assignments = const [],
+    this.attachments = const [],
     this.status = 'draft',
     this.schemaVersion = 2,
   });
@@ -97,6 +100,10 @@ class TaskDraftRecord {
   final String role;
   final List<TaskRoleDefinition> roles;
   final List<TaskRoleAssignment> assignments;
+
+  /// Task attachments (images by file path, text inline), sent to every
+  /// member on dispatch and kept for retries.
+  final List<ChatAttachment> attachments;
   final String status;
   final int schemaVersion;
 
@@ -108,6 +115,8 @@ class TaskDraftRecord {
         'role': role,
         'roles': roles.map((item) => item.toJson()).toList(),
         'assignments': assignments.map((item) => item.toJson()).toList(),
+        if (attachments.isNotEmpty)
+          'attachments': attachments.map((item) => item.toJson()).toList(),
         'status': status,
         'schemaVersion': schemaVersion,
       };
@@ -128,6 +137,11 @@ class TaskDraftRecord {
             .whereType<Map>()
             .map((item) =>
                 TaskRoleAssignment.fromJson(Map<String, dynamic>.from(item)))
+            .toList(),
+        attachments: (json['attachments'] as List<dynamic>? ?? const [])
+            .whereType<Map>()
+            .map((item) =>
+                ChatAttachment.fromJson(Map<String, dynamic>.from(item)))
             .toList(),
         status: json['status'] as String? ?? 'draft',
         schemaVersion: json['schemaVersion'] as int? ?? 1,

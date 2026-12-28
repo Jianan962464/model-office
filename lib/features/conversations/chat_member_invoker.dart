@@ -28,7 +28,7 @@ class ChatMemberInvoker {
 
   Future<String> call({
     required ModelMemberConfig member,
-    required List<Map<String, String>> messages,
+    required List<Map<String, Object?>> messages,
   }) async {
     final profileList = await _profiles.loadProfiles();
     ApiProfileConfig? profile;
