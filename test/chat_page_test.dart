@@ -60,7 +60,7 @@ void main() {
     final repository = ConversationRepository();
     final conversation =
         await repository.ensureSingleChat(memberId: 'm1', memberName: '甲');
-    final captured = <List<Map<String, String>>>[];
+    final captured = <List<Map<String, Object?>>>[];
     await tester.pumpWidget(MaterialApp(
       home: ChatPage(
         conversationId: conversation.id,
@@ -134,7 +134,7 @@ void main() {
         conversationId: group.id,
         replyFn: (member, messages) async {
           final last = messages.last['content'] ?? '';
-          if (last.contains('主持人总结')) return '共识：先做小范围验证。';
+          if (last.toString().contains('主持人总结')) return '共识：先做小范围验证。';
           return '${member.name}的原始意见';
         },
       ),
@@ -259,5 +259,43 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '讨论');
     await tester.pumpAndSettle();
     expect(find.text('讨论组'), findsOneWidget);
+  });
+
+  test('attachments persist and build multimodal context', () async {
+    final repository = ConversationRepository();
+    final conversation =
+        await repository.ensureSingleChat(memberId: 'm1', memberName: '甲');
+    await repository.appendMessage(
+        conversation.id,
+        const ChatMessage(
+          id: 'a1',
+          senderId: ChatMessage.userSenderId,
+          senderName: '我',
+          content: '看这个文件',
+          createdAtMillis: 2000,
+          attachments: [
+            ChatAttachment(
+                name: 'notes.md',
+                mime: 'text/markdown',
+                isImage: false,
+                textContent: '文件正文'),
+            ChatAttachment(
+                name: 'lost.jpg',
+                mime: 'image/jpeg',
+                isImage: true,
+                path: '/nonexistent/lost.jpg'),
+          ],
+        ));
+    final loaded = await repository.loadConversation(conversation.id);
+    expect(loaded!.messages.single.attachments.length, 2);
+    expect(loaded.messages.single.attachments.first.textContent, '文件正文');
+    final context = buildChatContext(
+        conversation: loaded, member: _members.first, roster: _members);
+    final userContent = context.last['content'];
+    expect(userContent, isA<List>());
+    final parts = (userContent as List).cast<Map<String, Object?>>();
+    expect(parts.first['text'], contains('【附件文件：notes.md】'));
+    expect(parts.first['text'], contains('文件正文'));
+    expect(parts.last['text'], contains('已丢失'));
   });
 }

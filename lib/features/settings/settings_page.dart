@@ -62,7 +62,7 @@ class SettingsView extends StatelessWidget {
                   onTap: () => showAboutDialog(
                     context: context,
                     applicationName: 'Model Office',
-                    applicationVersion: '2.2.0',
+                    applicationVersion: '2.2.1',
                     applicationLegalese:
                         'Calm Workspace · Multi-model collaboration',
                   ),
@@ -72,7 +72,7 @@ class SettingsView extends StatelessWidget {
             const SizedBox(height: 18),
             const Center(
               child: Text(
-                'MODEL OFFICE  ·  VERSION 2.2.0',
+                'MODEL OFFICE  ·  VERSION 2.2.1',
                 style: TextStyle(
                     fontSize: 9,
                     letterSpacing: 1.15,

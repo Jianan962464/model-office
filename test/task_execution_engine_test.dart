@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:model_office/data/conversation_repository.dart'
+    show ChatAttachment;
 import 'package:model_office/data/task_draft_repository.dart';
 import 'package:model_office/features/tasks/task_context_resolver.dart';
 import 'package:model_office/features/tasks/task_execution_engine.dart';
@@ -62,6 +64,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         capturedPrompt = prompt;
         return '研究结论';
@@ -100,6 +103,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         order.add('start-${assignment.memberId}');
         order.add('end-${assignment.memberId}');
@@ -133,6 +137,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         if (assignment.memberId == 'm2') {
           throw Exception('provider unavailable');
@@ -162,6 +167,7 @@ void main() {
       invokeMember: (
               {required assignment,
               required prompt,
+              attachments = const [],
               required cancellationToken}) async =>
           'unexpected',
     );
@@ -181,6 +187,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         invoked = true;
         return '完成';
@@ -222,6 +229,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         if (assignment.memberId == 'm2') throw Exception('down');
         return '原始产出';
@@ -238,6 +246,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         invoked.add(assignment.memberId);
         return '重试产出';
@@ -272,6 +281,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         throw Exception('down-${assignment.memberId}');
       },
@@ -288,6 +298,7 @@ void main() {
       invokeMember: (
           {required assignment,
           required prompt,
+          attachments = const [],
           required cancellationToken}) async {
         invoked.add(assignment.memberId);
         throw Exception('still down');
@@ -297,5 +308,58 @@ void main() {
     expect(retried.members[0].error, contains('down-m1'));
     expect(retried.members[1].error, contains('still down'));
     expect(retried.status, TaskRunStatus.failed);
+  });
+
+  test('task attachments reach members on dispatch and retry', () async {
+    const attachment = ChatAttachment(
+        name: 'data.csv',
+        mime: 'text/csv',
+        isImage: false,
+        textContent: 'a,b');
+    final withAttachments = TaskDraftRecord(
+      id: task().id,
+      title: task().title,
+      goal: task().goal,
+      mode: task().mode,
+      role: task().role,
+      assignments: task().assignments,
+      attachments: const [attachment],
+    );
+    // Persistence round-trip keeps attachments.
+    final restored = TaskDraftRecord.fromJson(withAttachments.toJson());
+    expect(restored.attachments.single.name, 'data.csv');
+
+    final seen = <int>[];
+    String? capturedPrompt;
+    var failFirst = true;
+    Future<String> invoker(
+        {required assignment,
+        required prompt,
+        attachments = const [],
+        required cancellationToken}) async {
+      seen.add(attachments.length);
+      capturedPrompt = prompt;
+      if (failFirst) throw Exception('down');
+      return 'ok';
+    }
+
+    final first = await TaskExecutionEngine().execute(
+      task: withAttachments,
+      availableContext: context,
+      cancellationToken: TaskExecutionCancellationToken(),
+      invokeMember: invoker,
+    );
+    expect(first.status, TaskRunStatus.failed);
+    expect(capturedPrompt, contains('文件附件：data.csv'));
+    failFirst = false;
+    final retried = await TaskExecutionEngine().retryMembers(
+      task: withAttachments,
+      previous: first,
+      availableContext: context,
+      invokeMember: invoker,
+      cancellationToken: TaskExecutionCancellationToken(),
+    );
+    expect(retried.status, TaskRunStatus.completed);
+    expect(seen, [1, 1]);
   });
 }

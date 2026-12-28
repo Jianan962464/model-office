@@ -75,11 +75,21 @@ void main() {
         of: find.byType(BottomSheet), matching: find.byType(TextField));
     await tester.enterText(fields.at(0), '市场研究任务');
     await tester.enterText(fields.at(1), '分析目标市场、竞争格局与风险。');
-    await tester.ensureVisible(find.text('保存草稿'));
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('保存草稿'), 200,
+        scrollable: find
+            .descendant(
+                of: find.byType(BottomSheet),
+                matching: find.byType(Scrollable))
+            .first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存草稿'));
     await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('市场研究任务'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('草稿'), 120,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('草稿'), findsWidgets);
   });
 
