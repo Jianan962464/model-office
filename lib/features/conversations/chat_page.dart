@@ -61,11 +61,11 @@ List<Map<String, Object?>> buildChatContext({
   final system = conversation.isGroup
       ? '你是「${conversationDisplayName(conversation, member)}」'
           '（成员 ${member.displayName}，底层模型 ${member.modelId}），'
-          'Model Office 群聊「${conversation.title}」的成员。群里还有：$others。'
+          '翰林院群聊「${conversation.title}」的成员。群里还有：$others。'
           '$persona'
           '只以你自己的身份回复，不要冒充其他成员，不要替别人发言。'
           '区分事实、推断与未知项，不要编造来源。'
-      : '你是「${member.displayName}」，Model Office 的模型成员，底层模型 ${member.modelId}。'
+      : '你是「${member.displayName}」，翰林院的模型成员，底层模型 ${member.modelId}。'
           '$persona'
           '直接、清楚地回答，区分事实、推断与未知项，不要编造来源。';
   final history = conversation.messages.where((m) => !m.isError).toList();
@@ -109,7 +109,7 @@ List<Map<String, Object?>> buildHostSummaryPrompt({
     {
       'role': 'system',
       'content':
-          '你是「${host.displayName}」，担任 Model Office 群聊「${conversation.title}」的主持人，'
+          '你是「${host.displayName}」，担任 翰林院群聊「${conversation.title}」的主持人，'
               '负责汇总讨论。只汇总已有发言，不编造任何人没说过的内容；'
               '有分歧就如实保留分歧，不要替任何人改口。'
     },
