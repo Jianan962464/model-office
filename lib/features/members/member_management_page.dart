@@ -157,6 +157,10 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     );
     if (result != null && mounted) {
       await _memberRepository.saveMember(result);
+      // Rename takes effect everywhere at once: single-chat title,
+      // group title, sender names.
+      await ConversationRepository()
+          .syncMemberNames({result.id: result.displayName});
       await _loadProfiles();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -167,7 +171,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
   Future<void> _openChat(ModelMemberConfig member) async {
     final conversation = await ConversationRepository()
-        .ensureSingleChat(memberId: member.id, memberName: member.name);
+        .ensureSingleChat(memberId: member.id, memberName: member.displayName);
     if (!mounted) return;
     await Navigator.of(context).push(CupertinoPageRoute(
         builder: (_) => ChatPage(conversationId: conversation.id)));
@@ -207,7 +211,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('删除成员「${member.name}」？'),
+        title: Text('删除成员「${member.displayName}」？'),
         content:
             const Text('成员、其独立 API Key 与单聊历史将被删除，并从所有群聊中移除（群内历史保留署名）。此操作不可恢复。'),
         actions: [
@@ -738,18 +742,19 @@ class _MemberEditorState extends State<_MemberEditor> {
             ? '成员与 API 配置分离。拉取到模型、选好即可保存。'
             : '改完直接保存。清空独立 Key 保存即删除已存独立 Key。',
         saveLabel: widget.existing == null ? '保存模型成员' : '保存修改',
-        // Saving only needs name + profile + model ID; connectivity is
-        // tested when the API profile is added, not per member.
-        saveEnabled: _name.text.trim().isNotEmpty &&
-            _model.text.trim().isNotEmpty,
+        // Custom name is optional (blank = model name is the identity);
+        // saving only needs profile + model ID. Connectivity is tested
+        // when the API profile is added, not per member.
+        saveEnabled: _model.text.trim().isNotEmpty,
         onSave: _saveMember,
         children: [
-          const FieldLabel('成员名称'),
+          const FieldLabel('自定义名称（可选）'),
           TextField(
               controller: _name,
               keyboardType: TextInputType.text,
               onChanged: (_) => setState(() {}),
-              decoration: appInputDecoration('例如：研究员、代码助手')),
+              decoration:
+                  appInputDecoration('例如：001、研究员；留空显示模型名')),
           const SizedBox(height: 20),
           const FieldLabel('API 配置'),
           DropdownButtonFormField<String>(
@@ -944,7 +949,7 @@ class _StatusLine extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
-            color: success ? const Color(0xFFEAF6EF) : const Color(0xFFFFF1F0),
+            color: success ? const Color(0xFFEAF6EF) : const Color(0xFFFFF0EF),
             borderRadius: BorderRadius.circular(buttonRadius)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(
@@ -962,7 +967,7 @@ class _StatusLine extends StatelessWidget {
                       height: 1.45,
                       color: success
                           ? const Color(0xFF276C48)
-                          : const Color(0xFF9E3D38)))),
+                          : const Color(0xFFB34A4A)))),
         ]),
       );
 }
@@ -1035,12 +1040,12 @@ class _MemberCard extends StatelessWidget {
         '${member.modelId} · ${member.apiProfileName}${overrides.isEmpty ? '' : ' · $overrides'}';
     return _InfoCard(
         icon: CupertinoIcons.cube_box,
-        title: member.name,
+        title: member.displayName,
         subtitle: detail,
         onTap: onEdit,
         actions: [
           IconButton(
-              tooltip: '和 ${member.name} 单聊',
+              tooltip: '和 ${member.displayName} 单聊',
               onPressed: onChat,
               icon: const Icon(CupertinoIcons.chat_bubble_2,
                   size: 19, color: blue)),

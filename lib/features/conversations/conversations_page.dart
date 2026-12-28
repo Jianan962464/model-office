@@ -47,22 +47,27 @@ class _ConversationsPageState extends State<ConversationsPage> {
   }
 
   Future<void> _load() async {
-    final results = await Future.wait([
-      _conversations.loadConversations(),
-      _membersRepository.loadMembers(),
-    ]);
+    final members = await _membersRepository.loadMembers();
+    // Heal stale titles/names from member renames before showing.
+    final items = await _conversations
+        .syncMemberNames({for (final m in members) m.id: m.displayName});
     if (!mounted) return;
     setState(() {
-      _items = results[0] as List<Conversation>;
-      _members = results[1] as List<ModelMemberConfig>;
+      _items = items;
+      _members = members;
       _loading = false;
     });
   }
 
   String _memberNames(Conversation conversation) {
-    final byId = {for (final m in _members) m.id: m.name};
+    final byId = {for (final m in _members) m.id: m.displayName};
     return conversation.memberIds
-        .map((id) => byId[id])
+        .map((id) {
+          final role = conversation.memberRoles[id]?.trim();
+          return (conversation.isGroup && role != null && role.isNotEmpty)
+              ? role
+              : byId[id];
+        })
         .whereType<String>()
         .join('、');
   }
@@ -108,7 +113,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     return _members
         .where((m) =>
             !chatted.contains(m.id) &&
-            (query.isEmpty || m.name.toLowerCase().contains(query)))
+            (query.isEmpty || m.displayName.toLowerCase().contains(query)))
         .toList();
   }
 
@@ -120,9 +125,52 @@ class _ConversationsPageState extends State<ConversationsPage> {
 
   Future<void> _openSingle(ModelMemberConfig member) async {
     final conversation = await _conversations.ensureSingleChat(
-        memberId: member.id, memberName: member.name);
+        memberId: member.id, memberName: member.displayName);
     if (!mounted) return;
     await _openChat(conversation.id);
+  }
+
+  Future<void> _pickSingleMember() async {
+    if (_members.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('请先在「设置 → 成员管理」添加模型成员。')));
+      return;
+    }
+    final member = await showModalBottomSheet<ModelMemberConfig>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          decoration: const BoxDecoration(
+              color: canvas,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Text('开始单聊',
+                  style: TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
+            ),
+            const SizedBox(height: 12),
+            ..._members.map((m) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: MemberAvatar(name: m.displayName, size: 38),
+                  title: Text(m.displayName,
+                      style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: ink)),
+                  subtitle: Text(m.modelId,
+                      style: const TextStyle(fontSize: 11, color: muted)),
+                  onTap: () => Navigator.pop(sheetContext, m),
+                )),
+          ]),
+        ),
+      ),
+    );
+    if (member != null && mounted) await _openSingle(member);
   }
 
   Future<void> _createGroup() async {
@@ -139,7 +187,9 @@ class _ConversationsPageState extends State<ConversationsPage> {
     );
     if (draft == null || !mounted) return;
     final conversation = await _conversations.createGroup(
-        title: draft.title, memberIds: draft.memberIds);
+        title: draft.title,
+        memberIds: draft.memberIds,
+        memberRoles: draft.roles);
     if (!mounted) return;
     await _openChat(conversation.id);
   }
@@ -179,14 +229,21 @@ class _ConversationsPageState extends State<ConversationsPage> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-                pageHorizontalPadding, 24, pageHorizontalPadding, 22),
+                pageHorizontalPadding, 18, pageHorizontalPadding, 14),
             child: PageHeader(
               title: '会话',
-              subtitle: '单聊与群聊，统一收纳在这里。',
-              action: IconButton(
-                tooltip: '新建群聊',
-                onPressed: _createGroup,
-                icon: const Icon(CupertinoIcons.plus, color: ink),
+              action: PopupMenuButton<String>(
+                tooltip: '新建会话',
+                icon: const Icon(CupertinoIcons.plus_circle_fill,
+                    color: ink, size: 26),
+                onSelected: (value) {
+                  if (value == 'group') _createGroup();
+                  if (value == 'single') _pickSingleMember();
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'group', child: Text('新建群聊')),
+                  PopupMenuItem(value: 'single', child: Text('开始单聊')),
+                ],
               ),
             ),
           ),
@@ -196,10 +253,11 @@ class _ConversationsPageState extends State<ConversationsPage> {
             padding:
                 const EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F3F6),
-                borderRadius: BorderRadius.circular(999),
+                color: const Color(0xFFEFF1F4),
+                borderRadius: BorderRadius.circular(pillRadius),
               ),
               child: Row(children: [
                 const Icon(CupertinoIcons.search, size: 17, color: muted),
@@ -212,7 +270,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                     decoration: const InputDecoration(
                       hintText: '搜索成员或会话内容',
                       border: InputBorder.none,
-                      hintStyle: TextStyle(fontSize: 12, color: muted),
+                      hintStyle: TextStyle(fontSize: 14, color: muted),
                     ),
                   ),
                 ),
@@ -232,7 +290,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-                pageHorizontalPadding, 18, pageHorizontalPadding, 0),
+                pageHorizontalPadding, 12, pageHorizontalPadding, 0),
             child: SegmentedControl(children: [
               SegmentedTab(
                   label: '全部 ${_count(_Filter.all)}',
@@ -249,17 +307,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
             ]),
           ),
         ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
-            child: SectionHeading(
-              '最近会话',
-              trailing: Text('${visible.length} 条',
-                  style: const TextStyle(fontSize: 11, color: muted)),
-            ),
-          ),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
         if (_loading)
           const SliverFillRemaining(
               hasScrollBody: false,
@@ -321,8 +369,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
                         child: ListTile(
                             contentPadding:
                                 const EdgeInsets.symmetric(horizontal: 4),
-                            leading: MemberAvatar(name: member.name, size: 46),
-                            title: Text(member.name,
+                            leading: MemberAvatar(name: member.displayName, size: 46),
+                            title: Text(member.displayName,
                                 style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -339,12 +387,6 @@ class _ConversationsPageState extends State<ConversationsPage> {
                         ),
                       )),
                 ],
-                if (visible.isNotEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 4),
-                    child: Text('长按会话可删除（历史记录一并删除）。',
-                        style: TextStyle(fontSize: 11, color: muted)),
-                  ),
               ]),
             ),
           ),
@@ -371,21 +413,41 @@ class _ConversationRow extends StatelessWidget {
     final preview = last == null
         ? '还没有消息，点进去开始聊'
         : last.isUser
-            ? '我：${last.content}'
-            : '${last.senderName}：${last.content}';
+            ? last.content.isEmpty
+                ? '[附件]'
+                : last.content
+            : conversation.isGroup
+                ? '${last.senderName}：${last.content}'
+                : last.content;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        borderRadius: BorderRadius.circular(controlRadius),
+        highlightColor: const Color(0xFFEFF1F4),
+        child: Container(
+          decoration: const BoxDecoration(
+            border: Border(
+                bottom: BorderSide(color: line, width: .6)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            MemberAvatar(
-                name: conversation.title,
-                size: 46,
-                available: memberNames.isNotEmpty),
+            conversation.isGroup
+                ? Container(
+                    width: 46,
+                    height: 46,
+                    decoration: const BoxDecoration(
+                      color: quietTint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(CupertinoIcons.person_2_fill,
+                        size: 19, color: ink),
+                  )
+                : MemberAvatar(
+                    name: conversation.title,
+                    size: 46,
+                    available: memberNames.isNotEmpty),
             const SizedBox(width: 13),
             Expanded(
               child: Column(
@@ -402,18 +464,19 @@ class _ConversationRow extends StatelessWidget {
                                 color: ink)),
                       ),
                       const SizedBox(width: 8),
-                      Text(formatChatTime(conversation.updatedAtMillis),
-                          style:
-                              const TextStyle(fontSize: 11, color: muted)),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(formatChatTime(conversation.updatedAtMillis),
+                            style: const TextStyle(
+                                fontSize: 11, color: Color(0xFFA7B0BE))),
+                      ),
                     ]),
                     const SizedBox(height: 3),
                     Text(
-                      conversation.isGroup && memberNames.isNotEmpty
-                          ? '$memberNames · $preview'
-                          : preview,
+                      preview,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, color: muted),
+                      style: const TextStyle(fontSize: 13, color: muted),
                     ),
                   ]),
             ),
@@ -425,9 +488,11 @@ class _ConversationRow extends StatelessWidget {
 }
 
 class _GroupDraft {
-  const _GroupDraft({required this.title, required this.memberIds});
+  const _GroupDraft(
+      {required this.title, required this.memberIds, this.roles = const {}});
   final String title;
   final List<String> memberIds;
+  final Map<String, String> roles;
 }
 
 class _GroupComposer extends StatefulWidget {
@@ -440,10 +505,17 @@ class _GroupComposer extends StatefulWidget {
 class _GroupComposerState extends State<_GroupComposer> {
   final _title = TextEditingController();
   final Set<String> _selected = {};
+  final Map<String, TextEditingController> _roles = {};
+
+  TextEditingController _roleController(String memberId) =>
+      _roles.putIfAbsent(memberId, TextEditingController.new);
 
   @override
   void dispose() {
     _title.dispose();
+    for (final controller in _roles.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -502,8 +574,8 @@ class _GroupComposerState extends State<_GroupComposer> {
                               _selected.remove(member.id);
                             }
                           }),
-                          secondary: MemberAvatar(name: member.name, size: 34),
-                          title: Text(member.name,
+                          secondary: MemberAvatar(name: member.displayName, size: 34),
+                          title: Text(member.displayName,
                               style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -517,6 +589,21 @@ class _GroupComposerState extends State<_GroupComposer> {
                         ),
                       ),
                     )),
+                if (_selected.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  const FieldLabel('群内角色名（可选，只在本群生效）'),
+                  ...widget.members
+                      .where((member) => _selected.contains(member.id))
+                      .map((member) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: TextField(
+                              controller: _roleController(member.id),
+                              keyboardType: TextInputType.text,
+                              decoration: appInputDecoration(
+                                  '${member.displayName} 的角色，如：主持人、审查员'),
+                            ),
+                          )),
+                ],
                 const SizedBox(height: 14),
                 SizedBox(
                     width: double.infinity,
@@ -528,14 +615,18 @@ class _GroupComposerState extends State<_GroupComposer> {
                                   .where((m) => _selected.contains(m.id))
                                   .toList();
                               final title = _title.text.trim().isEmpty
-                                  ? chosen.map((m) => m.name).join('、')
+                                  ? chosen.map((m) => m.displayName).join('、')
                                   : _title.text.trim();
                               Navigator.pop(
                                   context,
                                   _GroupDraft(
                                       title: title,
                                       memberIds:
-                                          chosen.map((m) => m.id).toList()));
+                                          chosen.map((m) => m.id).toList(),
+                                      roles: {
+                                        for (final m in chosen)
+                                          m.id: _roleController(m.id).text
+                                      }));
                             }
                           : null,
                       style: FilledButton.styleFrom(
