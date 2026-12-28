@@ -298,4 +298,72 @@ void main() {
     expect(parts.first['text'], contains('文件正文'));
     expect(parts.last['text'], contains('已丢失'));
   });
+
+  test('chat context carries quoted original with attribution', () {
+    const conversation = Conversation(
+      id: 'c1',
+      type: ConversationType.group,
+      title: '001、002',
+      memberIds: ['m1', 'm2'],
+      messages: [
+        ChatMessage(
+            id: 'u1',
+            senderId: ChatMessage.userSenderId,
+            senderName: '我',
+            content: '@乙 你怎么看',
+            createdAtMillis: 1000,
+            quotedMessageId: 'orig',
+            quotedSenderId: 'm1',
+            quotedSenderName: '甲',
+            quotedContent: '甲的原话'),
+      ],
+      createdAtMillis: 1,
+      updatedAtMillis: 1000,
+    );
+    final context = buildChatContext(
+        conversation: conversation, member: _members[1], roster: _members);
+    expect(context.last['content'], contains('引用 甲 的原话'));
+    expect(context.last['content'], contains('甲的原话'));
+    expect(context.last['content'], contains('@乙 你怎么看'));
+  });
+
+  test('display name falls back to model, group role wins, @ by role', () {
+    const unnamed = ModelMemberConfig(
+        id: 'm9',
+        name: '',
+        modelId: 'Qwen3.8-27B',
+        apiProfileId: 'p1',
+        apiProfileName: 'AMD');
+    expect(unnamed.displayName, 'Qwen3.8-27B');
+    const group = Conversation(
+      id: 'g1',
+      type: ConversationType.group,
+      title: '讨论组',
+      memberIds: ['m1', 'm2'],
+      memberRoles: {'m1': '主持人'},
+      messages: [],
+      createdAtMillis: 1,
+      updatedAtMillis: 1,
+    );
+    expect(conversationDisplayName(group, _members.first), '主持人');
+    expect(conversationDisplayName(group, _members[1]), '乙');
+    const single = Conversation(
+      id: 's1',
+      type: ConversationType.single,
+      title: '甲',
+      memberIds: ['m1'],
+      memberRoles: {'m1': '主持人'},
+      messages: [],
+      createdAtMillis: 1,
+      updatedAtMillis: 1,
+    );
+    // Roles never leak into single chat.
+    expect(conversationDisplayName(single, _members.first), '甲');
+    expect(
+        mentionedMembers('@主持人 总结一下', _members,
+                roles: group.memberRoles)
+            .single
+            .id,
+        'm1');
+  });
 }

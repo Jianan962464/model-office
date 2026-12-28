@@ -720,7 +720,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
           orElse: () => _roles.first);
       return TaskRoleAssignment(
           memberId: member.id,
-          memberName: member.name,
+          memberName: member.displayName,
           roleId: role.id,
           roleSnapshot: role);
     }).toList();
@@ -855,7 +855,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
                                     _selectedRoles.remove(member.id);
                                   }
                                 }),
-                                title: Text(member.name,
+                                title: Text(member.displayName,
                                     style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
@@ -964,7 +964,7 @@ class _DraftCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                     color: const Color(0xFFF0F3F8),
-                    borderRadius: BorderRadius.circular(8)),
+                    borderRadius: BorderRadius.circular(10)),
                 child: Text(_badge,
                     style: const TextStyle(fontSize: 10, color: muted))),
           ]),
@@ -1006,14 +1006,14 @@ class _DraftCard extends StatelessWidget {
             ]),
             const SizedBox(height: 7),
             ClipRRect(
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: progress!.members.isEmpty
                     ? 0
                     : (progress!.completedCount + progress!.failedCount) /
                         progress!.members.length,
                 minHeight: 5,
-                backgroundColor: const Color(0xFFEDF1F6),
+                backgroundColor: const Color(0xFFEFF1F4),
                 valueColor: const AlwaysStoppedAnimation<Color>(blue),
               ),
             ),

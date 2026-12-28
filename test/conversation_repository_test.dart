@@ -123,4 +123,100 @@ void main() {
     all = await repository.loadConversations();
     expect(all.map((c) => c.id), [b.id]);
   });
+
+  test('rename sync heals stale single title, group title and sender names',
+      () async {
+    final repository = ConversationRepository();
+    final single = await repository.ensureSingleChat(
+        memberId: 'm1', memberName: '研究院');
+    await repository.appendMessage(
+        single.id,
+        const ChatMessage(
+            id: 's1',
+            senderId: 'm1',
+            senderName: '研究院',
+            content: '你好',
+            createdAtMillis: 1000));
+    final group = await repository.createGroup(
+        title: '研究院、002', memberIds: ['m1', 'm2']);
+    await repository.appendMessage(
+        group.id,
+        const ChatMessage(
+            id: 'g1',
+            senderId: 'm1',
+            senderName: '研究院',
+            content: '群里好',
+            createdAtMillis: 1001,
+            quotedSenderId: 'm1',
+            quotedSenderName: '研究院',
+            quotedContent: '你好'));
+
+    // Legacy data + member renamed in settings: loading through sync
+    // must heal without deleting the conversation.
+    final healed =
+        await repository.syncMemberNames({'m1': '001', 'm2': '002'});
+    final healedSingle = healed.firstWhere((c) => c.id == single.id);
+    final healedGroup = healed.firstWhere((c) => c.id == group.id);
+    expect(healedSingle.title, '001');
+    expect(healedSingle.messages.single.senderName, '001');
+    expect(healedGroup.title, '001、002');
+    expect(healedGroup.messages.single.senderName, '001');
+    expect(healedGroup.messages.single.quotedSenderName, '001');
+
+    // Persisted, not just in memory.
+    final reloaded = await ConversationRepository().loadConversation(single.id);
+    expect(reloaded!.title, '001');
+    expect(reloaded.messages.single.content, '你好');
+  });
+
+  test('quote fields persist across instances', () async {
+    final repository = ConversationRepository();
+    final single =
+        await repository.ensureSingleChat(memberId: 'm1', memberName: '甲');
+    await repository.appendMessage(
+        single.id,
+        const ChatMessage(
+            id: 'q1',
+            senderId: ChatMessage.userSenderId,
+            senderName: '我',
+            content: '同意这句',
+            createdAtMillis: 1000,
+            quotedMessageId: 'orig1',
+            quotedSenderId: 'm1',
+            quotedSenderName: '甲',
+            quotedContent: '原话内容'));
+    final reloaded = await ConversationRepository().loadConversation(single.id);
+    final msg = reloaded!.messages.single;
+    expect(msg.hasQuote, isTrue);
+    expect(msg.quotedMessageId, 'orig1');
+    expect(msg.quotedSenderName, '甲');
+    expect(msg.quotedContent, '原话内容');
+  });
+
+  test('group roles persist and win over custom name in sync', () async {
+    final repository = ConversationRepository();
+    final group = await repository.createGroup(
+        title: '讨论组',
+        memberIds: ['m1', 'm2'],
+        memberRoles: {'m1': '主持人', 'm2': '  '});
+    expect(group.memberRoles, {'m1': '主持人'});
+    await repository.appendMessage(
+        group.id,
+        const ChatMessage(
+            id: 'r1',
+            senderId: 'm1',
+            senderName: '研究院',
+            content: '开场',
+            createdAtMillis: 1000));
+    final healed =
+        await repository.syncMemberNames({'m1': '001', 'm2': '002'});
+    final healedGroup = healed.firstWhere((c) => c.id == group.id);
+    // Role name stays in group history; custom rename does not overwrite.
+    expect(healedGroup.messages.single.senderName, '主持人');
+    final updated =
+        await repository.updateGroupRoles(group.id, {'m1': '审查员'});
+    expect(updated!.memberRoles, {'m1': '审查员'});
+    final reloaded = await ConversationRepository().loadConversation(group.id);
+    expect(reloaded!.memberRoles, {'m1': '审查员'});
+  });
 }

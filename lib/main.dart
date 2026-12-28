@@ -9,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/theme/app_theme.dart';
 import 'data/conversation_repository.dart';
+import 'data/model_member_repository.dart';
 import 'data/task_draft_repository.dart';
 import 'data/task_execution_repository.dart';
 import 'features/conversations/chat_page.dart';
@@ -85,22 +86,23 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: keyboard
           ? null
           : SafeArea(
-              minimum: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              minimum: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               top: false,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(25),
+                borderRadius: BorderRadius.circular(28),
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .91),
-                      borderRadius: BorderRadius.circular(25),
-                      border: Border.all(color: Colors.white, width: 1.2),
+                      color: Colors.white.withValues(alpha: .92),
+                      borderRadius: BorderRadius.circular(28),
+                      border:
+                          Border.all(color: const Color(0xFFE7EAF0)),
                       boxShadow: const [
                         BoxShadow(
-                            color: Color(0x140D2848),
-                            blurRadius: 28,
-                            offset: Offset(0, 8))
+                            color: Color(0x0D0D2848),
+                            blurRadius: 20,
+                            offset: Offset(0, 6))
                       ],
                     ),
                     child: NavigationBar(
@@ -190,8 +192,10 @@ class _HomeViewState extends State<HomeView> {
   /// Real recent activity: latest conversations and task executions,
   /// merged by time. No seeded entries.
   Future<void> _loadRecent() async {
+    final members = await ModelMemberRepository().loadMembers();
     final results = await Future.wait([
-      ConversationRepository().loadConversations(),
+      ConversationRepository()
+          .syncMemberNames({for (final m in members) m.id: m.displayName}),
       TaskExecutionRepository().loadAllSnapshots(),
       TaskDraftRepository().loadDrafts(),
     ]);
@@ -243,7 +247,6 @@ class _HomeViewState extends State<HomeView> {
   @override
   Widget build(BuildContext context) => PageScaffold(
         title: '工作台',
-        subtitle: '一个清晰、安静的多模型协作空间。',
         children: [
           _WorkspaceHero(
               onOpenConversations: widget.onOpenConversations,
@@ -319,7 +322,7 @@ class _HomeViewState extends State<HomeView> {
                     leading: IconBadge(
                         icon: _recent[i].icon,
                         size: 38,
-                        background: const Color(0xFFF0F4FA),
+                        background: const Color(0xFFEFF1F4),
                         foreground: ink),
                     title: Row(children: [
                       Expanded(
@@ -357,7 +360,7 @@ class _WorkspaceHero extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(28),
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -400,7 +403,7 @@ class _WorkspaceHero extends StatelessWidget {
                   height: 34,
                   decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                           color: Colors.white.withValues(alpha: .12))),
                   child: const Icon(CupertinoIcons.sparkles,
@@ -451,7 +454,7 @@ class _WorkspaceHero extends StatelessWidget {
                   label: const Text('进入会话'),
                   style: FilledButton.styleFrom(
                     foregroundColor: const Color(0xFF1B2A43),
-                    backgroundColor: const Color(0xFFF3F6FB),
+                    backgroundColor: const Color(0xFFEFF1F4),
                     minimumSize: const Size(0, buttonHeight),
                     textStyle: const TextStyle(
                         fontSize: 12, fontWeight: FontWeight.w700),
@@ -498,7 +501,7 @@ class _QuickRow extends StatelessWidget {
         leading: IconBadge(
             icon: icon,
             size: 38,
-            background: const Color(0xFFF0F4FA),
+            background: const Color(0xFFEFF1F4),
             foreground: ink),
         title: Text(title,
             style: const TextStyle(
