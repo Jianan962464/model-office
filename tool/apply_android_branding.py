@@ -101,18 +101,23 @@ def apply_branding():
 
     adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/model_office_icon_background"/>
+    <background android:drawable="@drawable/model_office_icon_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
 """
     for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
         (adaptive / name).write_text(adaptive_xml, encoding="utf-8")
 
-    values = root / "values"
-    values.mkdir(parents=True, exist_ok=True)
-    (values / "model_office_icon_colors.xml").write_text(
+    drawable = root / "drawable"
+    drawable.mkdir(parents=True, exist_ok=True)
+    (drawable / "model_office_icon_background.xml").write_text(
         """<?xml version="1.0" encoding="utf-8"?>
-<resources><color name="model_office_icon_background">#0050F0</color></resources>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient android:type="linear" android:angle="315"
+        android:startColor="#0096FF" android:centerColor="#0050F0"
+        android:endColor="#0014D2"/>
+</shape>
 """,
         encoding="utf-8",
     )
