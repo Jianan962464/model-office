@@ -635,26 +635,10 @@ class _MemberEditorState extends State<_MemberEditor> {
   late String _profileId;
   List<ModelOption> _availableModels = [];
   bool _loadingModels = false;
-  bool _testingModel = false;
-  bool _modelTestPassed = false;
   String? _status;
 
   ApiProfileConfig get _selectedProfile =>
       widget.profiles.firstWhere((p) => p.id == _profileId);
-
-  // Connection identity at open time. Editing only the name (or nothing)
-  // saves without a retest; changing profile/model/URL/Key requires the
-  // model call test again, same as adding.
-  late final String _initialProfileId;
-  late final String _initialModel;
-  late final String _initialBaseUrlOverride;
-  late final String _initialApiKeyOverride;
-
-  bool get _connectionChanged =>
-      _profileId != _initialProfileId ||
-      _model.text.trim() != _initialModel ||
-      _baseUrlOverride.text.trim() != _initialBaseUrlOverride ||
-      _apiKeyOverride.text.trim() != _initialApiKeyOverride;
 
   @override
   void initState() {
@@ -673,10 +657,6 @@ class _MemberEditorState extends State<_MemberEditor> {
     _model.text = existing?.modelId ?? _selectedProfile.defaultModel ?? '';
     _baseUrlOverride.text = existing?.baseUrlOverride ?? '';
     _apiKeyOverride.text = widget.existingOverrideKey ?? '';
-    _initialProfileId = _profileId;
-    _initialModel = _model.text.trim();
-    _initialBaseUrlOverride = _baseUrlOverride.text.trim();
-    _initialApiKeyOverride = _apiKeyOverride.text.trim();
   }
 
   @override
@@ -693,7 +673,6 @@ class _MemberEditorState extends State<_MemberEditor> {
     setState(() {
       _loadingModels = true;
       _status = null;
-      _modelTestPassed = false;
     });
     try {
       final overrideKey = _apiKeyOverride.text.trim();
@@ -727,52 +706,6 @@ class _MemberEditorState extends State<_MemberEditor> {
     }
   }
 
-  Future<void> _testSelectedModel() async {
-    final modelId = _model.text.trim();
-    if (modelId.isEmpty) {
-      setState(() {
-        _status = '请先选择或填写模型 ID。';
-        _modelTestPassed = false;
-      });
-      return;
-    }
-    setState(() {
-      _testingModel = true;
-      _status = null;
-      _modelTestPassed = false;
-    });
-    try {
-      final overrideKey = _apiKeyOverride.text.trim();
-      final key = overrideKey.isNotEmpty
-          ? overrideKey
-          : await widget.repository.readApiKey(_profileId);
-      final baseUrl = _baseUrlOverride.text.trim().isNotEmpty
-          ? _baseUrlOverride.text.trim()
-          : _selectedProfile.baseUrl;
-      if (key == null || key.isEmpty) {
-        throw const ApiRequestFailure(
-            code: 'credential_missing',
-            message: '未找到该配置的安全凭证，请重新保存 API 配置。',
-            retryable: false);
-      }
-      await _client.testModel(baseUrl: baseUrl, apiKey: key, modelId: modelId);
-      if (!mounted) return;
-      setState(() {
-        _modelTestPassed = true;
-        _status = '模型调用测试成功，可以保存成员。';
-      });
-    } on ApiRequestFailure catch (error) {
-      if (mounted) {
-        setState(() {
-          _modelTestPassed = false;
-          _status = error.message;
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _testingModel = false);
-    }
-  }
-
   Future<void> _saveMember() async {
     final overrideKey = _apiKeyOverride.text.trim();
     if (overrideKey.isNotEmpty) {
@@ -802,13 +735,13 @@ class _MemberEditorState extends State<_MemberEditor> {
   Widget build(BuildContext context) => _EditorSheet(
         title: widget.existing == null ? '添加模型成员' : '编辑模型成员',
         subtitle: widget.existing == null
-            ? '成员与 API 配置分离。先拉取可访问模型，再测试所选模型的实际调用。'
-            : '只改名称可直接保存；改 API 配置、模型、独立 URL 或独立 Key 后需重新测试模型调用。清空独立 Key 保存即删除已存独立 Key。',
+            ? '成员与 API 配置分离。拉取到模型、选好即可保存。'
+            : '改完直接保存。清空独立 Key 保存即删除已存独立 Key。',
         saveLabel: widget.existing == null ? '保存模型成员' : '保存修改',
+        // Saving only needs name + profile + model ID; connectivity is
+        // tested when the API profile is added, not per member.
         saveEnabled: _name.text.trim().isNotEmpty &&
-            _model.text.trim().isNotEmpty &&
-            (_modelTestPassed ||
-                (widget.existing != null && !_connectionChanged)),
+            _model.text.trim().isNotEmpty,
         onSave: _saveMember,
         children: [
           const FieldLabel('成员名称'),
@@ -832,7 +765,6 @@ class _MemberEditorState extends State<_MemberEditor> {
                   .toList();
               _model.text = _selectedProfile.defaultModel ?? '';
               _status = null;
-              _modelTestPassed = false;
             }),
           ),
           const SizedBox(height: 14),
@@ -866,7 +798,6 @@ class _MemberEditorState extends State<_MemberEditor> {
                   .toList(),
               onChanged: (v) => setState(() {
                 _model.text = v ?? '';
-                _modelTestPassed = false;
                 _status = null;
               }),
             ),
@@ -877,7 +808,6 @@ class _MemberEditorState extends State<_MemberEditor> {
               controller: _model,
               keyboardType: TextInputType.text,
               onChanged: (_) => setState(() {
-                    _modelTestPassed = false;
                     _status = null;
                   }),
               decoration: appInputDecoration('例如：deepseek-chat')),
@@ -902,7 +832,6 @@ class _MemberEditorState extends State<_MemberEditor> {
                       controller: _baseUrlOverride,
                       keyboardType: TextInputType.text,
                       onChanged: (_) => setState(() {
-                            _modelTestPassed = false;
                             _status = null;
                           }),
                       decoration: appInputDecoration('留空则继承 API 配置')),
@@ -912,7 +841,6 @@ class _MemberEditorState extends State<_MemberEditor> {
                       controller: _apiKeyOverride,
                       keyboardType: TextInputType.text,
                       onChanged: (_) => setState(() {
-                            _modelTestPassed = false;
                             _status = null;
                           }),
                       decoration: appInputDecoration('留空则继承 API 配置').copyWith(
@@ -922,7 +850,6 @@ class _MemberEditorState extends State<_MemberEditor> {
                                   tooltip: '删除已填 Key',
                                   onPressed: () => setState(() {
                                         _apiKeyOverride.clear();
-                                        _modelTestPassed = false;
                                         _status = null;
                                       }),
                                   icon: const Icon(
@@ -936,23 +863,10 @@ class _MemberEditorState extends State<_MemberEditor> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-              width: double.infinity,
-              height: buttonHeight,
-              child: OutlinedButton(
-                onPressed: _testingModel ? null : _testSelectedModel,
-                child: _testingModel
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('测试模型实际调用'),
-              )),
           if (_status != null) ...[
             const SizedBox(height: 10),
             _StatusLine(
-                success: _modelTestPassed || _status!.startsWith('已从'),
+                success: _status!.startsWith('已从'),
                 text: _status!),
           ],
         ],

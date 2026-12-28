@@ -58,7 +58,7 @@ void main() {
       expect(request.url.path, '/v1/chat/completions');
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       expect(body['model'], 'available-model');
-      expect(body['max_tokens'], 8);
+      expect(body['max_tokens'], 1024);
       expect(body['messages'], isA<List>());
       return http.Response(
           jsonEncode({
@@ -157,6 +157,33 @@ void main() {
       throwsA(isA<ApiRequestFailure>()
           .having((error) => error.code, 'code', 'authentication_failed')),
     );
+    client.close();
+  });
+
+  test('reasoning_content and array content are parsed', () async {
+    final reasoning = OpenAICompatibleClient(client: MockClient((_) async =>
+        http.Response.bytes(utf8.encode(jsonEncode({'choices':[{'finish_reason':'stop','message':{'content':'','reasoning_content':'思考后回答'}}]})),200)));
+    expect(await reasoning.chatCompletion(baseUrl:'https://a.example/v1',apiKey:'k',modelId:'m',messages:[{'role':'user','content':'hi'}]), '思考后回答');
+    reasoning.close();
+    final array = OpenAICompatibleClient(client: MockClient((_) async =>
+        http.Response.bytes(utf8.encode(jsonEncode({'choices':[{'message':{'content':[{'type':'text','text':'第一段'},{'type':'output_text','text':'第二段'}]}}]})),200)));
+    expect(await array.chatCompletion(baseUrl:'https://a.example/v1',apiKey:'k',modelId:'m',messages:[{'role':'user','content':'hi'}]), '第一段第二段');
+    array.close();
+  });
+
+  test('finish_reason length with empty content retries with more tokens', () async {
+    var calls = 0; final seen = <int>[];
+    final client = OpenAICompatibleClient(client: MockClient((request) async {
+      calls++;
+      seen.add((jsonDecode(request.body) as Map)['max_tokens'] as int);
+      if (calls == 1) {
+        return http.Response(jsonEncode({'choices':[{'finish_reason':'length','message':{'content':'','reasoning_content':''}}]}),200);
+      }
+      return http.Response(jsonEncode({'choices':[{'finish_reason':'stop','message':{'content':'OK'}}]}),200);
+    }));
+    await client.testModel(baseUrl:'https://a.example/v1',apiKey:'k',modelId:'m');
+    expect(calls, 2);
+    expect(seen, [1024, 4096]);
     client.close();
   });
 }

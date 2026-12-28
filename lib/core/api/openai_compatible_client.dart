@@ -41,7 +41,7 @@ class OpenAICompatibleClient {
       () => _client.get(uri, headers: _headers(apiKey)).timeout(timeout),
       apiKey,
     );
-    final body = _decode(response.body, response.statusCode, apiKey);
+    final body = _decode(utf8.decode(response.bodyBytes), response.statusCode, apiKey);
     final data = body['data'];
     if (data is! List) {
       throw const ApiRequestFailure(
@@ -74,7 +74,7 @@ class OpenAICompatibleClient {
       messages: const [
         {'role': 'user', 'content': 'Reply with OK.'},
       ],
-      maxTokens: 8,
+      maxTokens: 1024,
       temperature: 0,
     );
   }
@@ -95,54 +95,83 @@ class OpenAICompatibleClient {
       throw const ApiRequestFailure(
           code: 'messages_required', message: '至少需要一条对话消息。', retryable: false);
     }
-    final payload = <String, Object?>{
-      'model': modelId.trim(),
-      'messages': messages,
-      if (maxTokens != null) 'max_tokens': maxTokens,
-      if (temperature != null) 'temperature': temperature,
-    };
-    final response = await _send(
-      () => _client
-          .post(
-            _endpoint(baseUrl, 'chat/completions'),
-            headers: _headers(apiKey),
-            body: jsonEncode(payload),
-          )
-          .timeout(timeout),
-      apiKey,
-    );
-    final body = _decode(response.body, response.statusCode, apiKey);
-    final choices = body['choices'];
-    if (choices is! List || choices.isEmpty || choices.first is! Map) {
-      throw const ApiRequestFailure(
+    var attemptTokens = maxTokens;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final payload = <String, Object?>{
+        'model': modelId.trim(),
+        'messages': messages,
+        if (attemptTokens != null) 'max_tokens': attemptTokens,
+        if (temperature != null) 'temperature': temperature,
+      };
+      final response = await _send(
+        () => _client
+            .post(
+              _endpoint(baseUrl, 'chat/completions'),
+              headers: _headers(apiKey),
+              body: jsonEncode(payload),
+            )
+            .timeout(timeout),
+        apiKey,
+      );
+      final body = _decode(utf8.decode(response.bodyBytes), response.statusCode, apiKey);
+      final choices = body['choices'];
+      if (choices is! List || choices.isEmpty || choices.first is! Map) {
+        throw ApiRequestFailure(
+          code: 'empty_completion',
+          message:
+              '模型请求成功，但供应商没有返回有效的回答内容。（返回字段：${body.keys.join(', ')}）',
+          retryable: false,
+        );
+      }
+      final choice = choices.first as Map;
+      final finishReason = choice['finish_reason']?.toString();
+      final message = choice['message'];
+      if (message is! Map) {
+        throw ApiRequestFailure(
+          code: 'invalid_completion',
+          message:
+              '模型返回格式不正确，未找到回答消息。（finish_reason=$finishReason，choice 字段：${choice.keys.join(', ')}）',
+          retryable: false,
+        );
+      }
+      final text = _extractText(message['content']) ??
+          _extractText(message['reasoning_content']) ??
+          _extractText(message['reasoning']);
+      if (text != null) return text;
+      // Thinking models may spend the whole budget on reasoning and return
+      // empty content with finish_reason=length; retry once with more room.
+      if (finishReason == 'length' && attempt == 0) {
+        final current = attemptTokens ?? 1024;
+        attemptTokens = current * 4 > 8192 ? 8192 : current * 4;
+        if (attemptTokens > current) continue;
+      }
+      throw ApiRequestFailure(
         code: 'empty_completion',
-        message: '模型请求成功，但供应商没有返回有效的回答内容。',
-        retryable: false,
+        message:
+            '模型没有返回文本内容。（finish_reason=$finishReason，message 字段：${message.keys.join(', ')}）',
+        retryable: finishReason == 'length',
       );
-    }
-    final message = (choices.first as Map)['message'];
-    if (message is! Map) {
-      throw const ApiRequestFailure(
-        code: 'invalid_completion',
-        message: '模型返回格式不正确，未找到回答消息。',
-        retryable: false,
-      );
-    }
-    final content = message['content'];
-    if (content is String && content.trim().isNotEmpty) return content.trim();
-    if (content is List) {
-      final text = content
-          .whereType<Map>()
-          .where((part) => part['type'] == 'text' && part['text'] is String)
-          .map((part) => part['text'] as String)
-          .join();
-      if (text.trim().isNotEmpty) return text.trim();
     }
     throw const ApiRequestFailure(
       code: 'empty_completion',
       message: '模型没有返回文本内容。',
       retryable: false,
     );
+  }
+
+  String? _extractText(Object? value) {
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+    if (value is List) {
+      final text = value
+          .whereType<Map>()
+          .map((part) {
+            final t = part['text'] ?? part['content'];
+            return t is String ? t : '';
+          })
+          .join();
+      if (text.trim().isNotEmpty) return text.trim();
+    }
+    return null;
   }
 
   Future<http.Response> _send(
