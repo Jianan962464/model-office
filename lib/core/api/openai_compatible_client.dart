@@ -83,7 +83,7 @@ class OpenAICompatibleClient {
     required String baseUrl,
     required String apiKey,
     required String modelId,
-    required List<Map<String, String>> messages,
+    required List<Map<String, Object?>> messages,
     int? maxTokens,
     double? temperature,
   }) async {

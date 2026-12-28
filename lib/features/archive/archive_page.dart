@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/conversation_repository.dart';
 import '../../data/task_draft_repository.dart';
 import '../../data/task_execution_repository.dart';
+import '../conversations/attachment_picker.dart' show AttachmentViews;
 import '../conversations/chat_page.dart';
 import '../tasks/task_execution_engine.dart';
 
@@ -80,9 +81,15 @@ class _ArchiveViewState extends State<ArchiveView> {
       };
 
   Future<void> _openSnapshot(TaskExecutionSnapshot snapshot) async {
+    final attachments = _drafts
+        .where((draft) => draft.id == snapshot.taskId)
+        .expand((draft) => draft.attachments)
+        .toList();
     await Navigator.of(context).push(CupertinoPageRoute(
-        builder: (_) =>
-            _TaskArchivePage(title: _taskTitle(snapshot), snapshot: snapshot)));
+        builder: (_) => _TaskArchivePage(
+            title: _taskTitle(snapshot),
+            snapshot: snapshot,
+            attachments: attachments)));
     await _load();
   }
 
@@ -227,9 +234,13 @@ class _ArchiveViewState extends State<ArchiveView> {
 /// One task's archived record: every member's original output, unedited.
 /// Long press copies any output or error in full.
 class _TaskArchivePage extends StatelessWidget {
-  const _TaskArchivePage({required this.title, required this.snapshot});
+  const _TaskArchivePage(
+      {required this.title,
+      required this.snapshot,
+      this.attachments = const []});
   final String title;
   final TaskExecutionSnapshot snapshot;
+  final List<ChatAttachment> attachments;
 
   String _memberStatus(TaskMemberRunStatus status) => switch (status) {
         TaskMemberRunStatus.pending => '等待中',
@@ -261,6 +272,10 @@ class _TaskArchivePage extends StatelessWidget {
                 '${snapshot.failedCount > 0 ? ' · 失败 ${snapshot.failedCount}（可在任务页重试）' : ''}'
                 '${snapshot.updatedAtMillis > 0 ? ' · ${formatChatTime(snapshot.updatedAtMillis)}' : ''}',
                 style: const TextStyle(fontSize: 12, color: muted)),
+            if (attachments.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              AttachmentViews(attachments: attachments),
+            ],
             const SizedBox(height: 16),
             ...snapshot.members.map((member) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),

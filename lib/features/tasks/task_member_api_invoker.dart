@@ -1,7 +1,10 @@
 import '../../core/api/openai_compatible_client.dart';
 import '../../data/api_profile_repository.dart';
 import '../../data/model_member_repository.dart';
+import '../../data/conversation_repository.dart' show ChatAttachment;
 import '../../data/task_draft_repository.dart';
+import '../conversations/attachment_picker.dart'
+    show attachmentContentParts;
 import 'task_execution_engine.dart';
 
 class TaskMemberInvocationFailure implements Exception {
@@ -26,6 +29,7 @@ class TaskMemberApiInvoker {
   Future<String> call({
     required TaskRoleAssignment assignment,
     required String prompt,
+    List<ChatAttachment> attachments = const [],
     required TaskExecutionCancellationToken cancellationToken,
   }) async {
     if (cancellationToken.isCancelled) {
@@ -77,7 +81,10 @@ class TaskMemberApiInvoker {
         apiKey: apiKey,
         modelId: member.modelId,
         messages: [
-          {'role': 'user', 'content': prompt},
+          {
+            'role': 'user',
+            'content': attachmentContentParts(prompt, attachments)
+          },
         ],
       );
     } on ApiRequestFailure catch (error) {

@@ -7,7 +7,9 @@ import 'task_execution_engine.dart';
 import 'task_member_api_invoker.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/conversation_repository.dart' show ChatAttachment;
 import '../../data/task_draft_repository.dart';
+import '../conversations/attachment_picker.dart';
 import '../../data/model_member_repository.dart';
 import 'task_context_resolver.dart';
 
@@ -384,6 +386,20 @@ class _TaskComposerState extends State<_TaskComposer> {
   final _customOutput = TextEditingController(text: '结构化报告');
   final _customProhibitions = TextEditingController();
   final _customCollaboration = TextEditingController();
+  final List<ChatAttachment> _attachments = [];
+
+  Future<void> _addAttachments() async {
+    if (_attachments.length >= maxChatAttachments) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('一次最多添加 6 个附件。')));
+      return;
+    }
+    final picked = await pickChatAttachments(context);
+    if (!mounted || picked.isEmpty) return;
+    setState(() => _attachments
+        .addAll(picked.take(maxChatAttachments - _attachments.length)));
+  }
+
   @override
   void dispose() {
     _title.dispose();
@@ -439,6 +455,26 @@ class _TaskComposerState extends State<_TaskComposer> {
                     minLines: 4,
                     maxLines: 6,
                     decoration: appInputDecoration('描述背景、要解决的问题和期望交付物')),
+                const SizedBox(height: 20),
+                const FieldLabel('任务附件（可选，最多 6 个）'),
+                if (_attachments.isNotEmpty) ...[
+                  PendingAttachmentsRow(
+                    attachments: _attachments,
+                    onRemove: (index) =>
+                        setState(() => _attachments.removeAt(index)),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                OutlinedButton.icon(
+                  onPressed: _addAttachments,
+                  icon: const Icon(CupertinoIcons.plus, size: 16),
+                  label: Text(_attachments.isEmpty
+                      ? '添加图片或文件'
+                      : '继续添加（${_attachments.length}/6）'),
+                ),
+                const SizedBox(height: 6),
+                const Text('派活时附件随任务发给每位成员：图片按多模态发送，文本文件内容附带并标注文件名。',
+                    style: TextStyle(fontSize: 11, color: muted)),
                 const SizedBox(height: 20),
                 const FieldLabel('执行方式'),
                 DropdownButtonFormField<String>(
@@ -696,6 +732,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
       role: widget.draft.role,
       roles: List.unmodifiable(_roles),
       assignments: assignments,
+      attachments: widget.draft.attachments,
       status: 'draft',
       schemaVersion: 2,
     );
@@ -936,6 +973,10 @@ class _DraftCard extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, height: 1.5, color: muted)),
+          if (draft.attachments.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            AttachmentViews(attachments: draft.attachments),
+          ],
           const SizedBox(height: 12),
           Row(children: [
             const Icon(CupertinoIcons.arrow_2_circlepath,

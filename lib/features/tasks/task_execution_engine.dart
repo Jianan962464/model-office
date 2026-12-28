@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../data/conversation_repository.dart' show ChatAttachment;
 import '../../data/task_draft_repository.dart';
 import 'task_context_resolver.dart';
 
@@ -109,6 +110,7 @@ class TaskExecutionSnapshot {
 typedef TaskMemberInvoker = Future<String> Function({
   required TaskRoleAssignment assignment,
   required String prompt,
+  List<ChatAttachment> attachments,
   required TaskExecutionCancellationToken cancellationToken,
 });
 
@@ -233,6 +235,7 @@ class TaskExecutionEngine {
         final output = await invokeMember(
           assignment: assignment,
           prompt: prompt,
+          attachments: task.attachments,
           cancellationToken: cancellationToken,
         );
         if (cancellationToken.isCancelled) {
@@ -317,6 +320,7 @@ ${task.title}
 
 【任务目标与要求】
 ${task.goal}
+${task.attachments.isEmpty ? '' : '\n【任务附件】\n${task.attachments.map((a) => a.isImage ? '图片附件：${a.name}（随消息以图片形式附上）' : '文件附件：${a.name}（内容随消息附上）').join('\n')}\n'}
 
 【本次任务角色】
 ${role.name}
