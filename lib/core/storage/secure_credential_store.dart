@@ -32,4 +32,14 @@ class SecureCredentialStore {
   Future<void> deleteMemberApiKey(String memberId) {
     return _storage.delete(key: _memberKey(memberId));
   }
+
+  /// Backup export: every stored credential by its raw storage key.
+  Future<Map<String, String>> readAllCredentials() => _storage.readAll();
+
+  /// Backup import: write one credential by its raw storage key.
+  Future<void> writeCredential(String key, String value) =>
+      _storage.write(key: key, value: value);
+
+  /// Backup import: clear all credentials before restoring the backup's.
+  Future<void> deleteAllCredentials() => _storage.deleteAll();
 }

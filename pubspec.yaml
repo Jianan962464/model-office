@@ -1,7 +1,7 @@
 name: model_office
-description: Model Office — a calm workspace for multi-model collaboration.
+description: 翰林院 — 多模型协作工作台。
 publish_to: "none"
-version: 2.2.4+11
+version: 2.3.0+12
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
