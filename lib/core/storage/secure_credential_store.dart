@@ -33,6 +33,17 @@ class SecureCredentialStore {
     return _storage.delete(key: _memberKey(memberId));
   }
 
+  static const _githubTokenKey = 'model_office.github_token';
+
+  /// Read-only GitHub connector token, same secure store as API keys
+  /// (backup export carries it under the same plaintext warning).
+  Future<void> saveGitHubToken(String token) =>
+      _storage.write(key: _githubTokenKey, value: token);
+
+  Future<String?> readGitHubToken() => _storage.read(key: _githubTokenKey);
+
+  Future<void> deleteGitHubToken() => _storage.delete(key: _githubTokenKey);
+
   /// Backup export: every stored credential by its raw storage key.
   Future<Map<String, String>> readAllCredentials() => _storage.readAll();
 

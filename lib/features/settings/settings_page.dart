@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/backup_service.dart';
 import '../../data/role_preset_repository.dart';
+import '../connectors/github_connector_page.dart';
 import '../members/member_management_page.dart';
 
 class SettingsView extends StatelessWidget {
@@ -60,6 +61,19 @@ class SettingsView extends StatelessWidget {
                 ),
               ]),
             ),
+            const SectionHeading('连接器'),
+            Surface(
+              padding: EdgeInsets.zero,
+              child: _SettingsTile(
+                icon: CupertinoIcons.link,
+                title: 'GitHub',
+                subtitle: '只读读代码 · 加入群聊/任务讨论审查',
+                onTap: () => Navigator.of(context).push(
+                  CupertinoPageRoute(
+                      builder: (_) => const GitHubConnectorPage()),
+                ),
+              ),
+            ),
             const SectionHeading('数据'),
             Surface(
               padding: EdgeInsets.zero,
@@ -67,7 +81,7 @@ class SettingsView extends StatelessWidget {
                 _SettingsTile(
                   icon: CupertinoIcons.square_arrow_up,
                   title: '导出备份',
-                  subtitle: '全数据一文件 · 含 API Key',
+                  subtitle: '全数据一文件 · 含 API Key 与 GitHub 令牌',
                   onTap: () => _exportBackup(context),
                 ),
                 Divider(height: 1, indent: 68, color: line),
@@ -89,7 +103,7 @@ class SettingsView extends StatelessWidget {
                 onTap: () => showAboutDialog(
                   context: context,
                   applicationName: '翰林院',
-                  applicationVersion: '2.4.3',
+                  applicationVersion: '2.5.0',
                   applicationLegalese: '多模型协作工作台',
                 ),
               ),
@@ -97,7 +111,7 @@ class SettingsView extends StatelessWidget {
             const SizedBox(height: 18),
             const Center(
               child: Text(
-                '翰林院  ·  VERSION 2.4.3',
+                '翰林院  ·  VERSION 2.5.0',
                 style: TextStyle(
                     fontSize: 9,
                     letterSpacing: 1.15,
@@ -167,7 +181,7 @@ class SettingsView extends StatelessWidget {
           '${exported.summary.summaryLine}\n'
           '附件图片 ${exported.attachmentCount} 个'
           '${exported.missingAttachments > 0 ? '（${exported.missingAttachments} 个已丢失，未打包）' : ''}\n\n'
-          '备份文件含 ${exported.credentialCount} 个 API Key 明文，'
+          '备份文件含 ${exported.credentialCount} 个凭证明文（API Key 与 GitHub 令牌），'
           '只应自己保管，不要发给任何人。',
         ),
         actions: [
