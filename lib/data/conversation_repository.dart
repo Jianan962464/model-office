@@ -30,8 +30,7 @@ class ChatAttachment {
         if (textContent != null) 'textContent': textContent,
       };
 
-  factory ChatAttachment.fromJson(Map<String, dynamic> json) =>
-      ChatAttachment(
+  factory ChatAttachment.fromJson(Map<String, dynamic> json) => ChatAttachment(
         name: json['name'] as String? ?? '附件',
         mime: json['mime'] as String? ?? 'application/octet-stream',
         isImage: json['isImage'] as bool? ?? false,
@@ -151,6 +150,8 @@ class Conversation {
     required this.updatedAtMillis,
     this.memberRoles = const {},
     this.memberRoleDefinitions = const {},
+    this.hostMemberId,
+    this.hostSummaryEnabled = false,
   });
 
   final String id;
@@ -167,6 +168,8 @@ class Conversation {
   /// duties). Sent as system prompt in this group, overriding the
   /// member's default definition. Empty = member default applies.
   final Map<String, String> memberRoleDefinitions;
+  final String? hostMemberId;
+  final bool hostSummaryEnabled;
   final List<ChatMessage> messages;
   final int createdAtMillis;
   final int updatedAtMillis;
@@ -181,6 +184,9 @@ class Conversation {
     int? updatedAtMillis,
     Map<String, String>? memberRoles,
     Map<String, String>? memberRoleDefinitions,
+    String? hostMemberId,
+    bool clearHostMember = false,
+    bool? hostSummaryEnabled,
   }) =>
       Conversation(
         id: id,
@@ -190,6 +196,9 @@ class Conversation {
         memberRoles: memberRoles ?? this.memberRoles,
         memberRoleDefinitions:
             memberRoleDefinitions ?? this.memberRoleDefinitions,
+        hostMemberId:
+            clearHostMember ? null : hostMemberId ?? this.hostMemberId,
+        hostSummaryEnabled: hostSummaryEnabled ?? this.hostSummaryEnabled,
         messages: messages ?? this.messages,
         createdAtMillis: createdAtMillis,
         updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
@@ -203,6 +212,8 @@ class Conversation {
         if (memberRoles.isNotEmpty) 'memberRoles': memberRoles,
         if (memberRoleDefinitions.isNotEmpty)
           'memberRoleDefinitions': memberRoleDefinitions,
+        if (hostMemberId != null) 'hostMemberId': hostMemberId,
+        'hostSummaryEnabled': hostSummaryEnabled,
         'messages': messages.map((item) => item.toJson()).toList(),
         'createdAtMillis': createdAtMillis,
         'updatedAtMillis': updatedAtMillis,
@@ -217,13 +228,14 @@ class Conversation {
         title: json['title'] as String? ?? '',
         memberIds: (json['memberIds'] as List?)?.whereType<String>().toList() ??
             const [],
-        memberRoles: (json['memberRoles'] as Map?)?.map(
-                (k, v) => MapEntry(k.toString(), v.toString())) ??
+        memberRoles: (json['memberRoles'] as Map?)
+                ?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
             const {},
-        memberRoleDefinitions:
-            (json['memberRoleDefinitions'] as Map?)?.map(
-                    (k, v) => MapEntry(k.toString(), v.toString())) ??
-                const {},
+        memberRoleDefinitions: (json['memberRoleDefinitions'] as Map?)
+                ?.map((k, v) => MapEntry(k.toString(), v.toString())) ??
+            const {},
+        hostMemberId: json['hostMemberId'] as String?,
+        hostSummaryEnabled: json['hostSummaryEnabled'] as bool? ?? false,
         messages: (json['messages'] as List? ?? const [])
             .whereType<Map>()
             .map(
@@ -400,6 +412,41 @@ class ConversationRepository {
         return updated;
       });
 
+  Future<Conversation?> clearMessages(String conversationId) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        Conversation? updated;
+        final next = conversations.map((c) {
+          if (c.id != conversationId) return c;
+          updated = c.copyWith(
+              messages: const [],
+              updatedAtMillis: DateTime.now().millisecondsSinceEpoch);
+          return updated!;
+        }).toList();
+        if (updated == null) return null;
+        await _persist(next);
+        return updated;
+      });
+
+  Future<Conversation?> updateHostSettings(String conversationId,
+          {String? hostMemberId, bool? hostSummaryEnabled}) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        Conversation? updated;
+        final next = conversations.map((c) {
+          if (c.id != conversationId) return c;
+          updated = c.copyWith(
+            hostMemberId: hostMemberId,
+            clearHostMember: hostMemberId == null,
+            hostSummaryEnabled: hostSummaryEnabled,
+          );
+          return updated!;
+        }).toList();
+        if (updated == null) return null;
+        await _persist(next);
+        return updated;
+      });
+
   Future<void> deleteConversation(String conversationId) =>
       _serialized(() async {
         final conversations = await loadConversations();
@@ -415,8 +462,7 @@ class ConversationRepository {
   /// page loading through here shows current names immediately — a
   /// member renamed in settings no longer leaves a stale single chat
   /// titled with the old name.
-  Future<List<Conversation>> syncMemberNames(
-          Map<String, String> namesById) =>
+  Future<List<Conversation>> syncMemberNames(Map<String, String> namesById) =>
       _serialized(() async {
         final conversations = await loadConversations();
         if (namesById.isEmpty) return conversations;
@@ -460,8 +506,8 @@ class ConversationRepository {
                 senderName: sender, quotedSenderName: quoted);
           }).toList();
           final messagesChanged = !identical(messages, conversation.messages) &&
-              List.generate(messages.length, (i) => i)
-                  .any((i) => !identical(messages[i], conversation.messages[i]));
+              List.generate(messages.length, (i) => i).any(
+                  (i) => !identical(messages[i], conversation.messages[i]));
           if (title == conversation.title && !messagesChanged) {
             return conversation;
           }

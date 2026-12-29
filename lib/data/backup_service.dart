@@ -404,6 +404,7 @@ class BackupService {
         'apiProfileName': profileNames[providerId] ?? providerId,
         'baseUrlOverride': null,
         'hasApiKeyOverride': hasKeyOverride,
+        'enabled': raw['enabled'] != false,
       });
       memberNames[id] = name.isEmpty ? model : name;
       if (raw['enabled'] == false) {
@@ -426,7 +427,7 @@ class BackupService {
       }
     }
     if (disabledCount > 0) {
-      notes.add('$disabledCount 位成员在旧版为禁用状态，导入后为启用（禁用功能第 2 批补）');
+      notes.add('$disabledCount 位成员保留禁用状态');
     }
 
     final attachmentFiles = <String, String>{};

@@ -138,6 +138,15 @@ def apply_branding():
         )
         if replaced != 1:
             fail("<manifest> anchor not found in AndroidManifest.xml")
+    if "android.permission.POST_NOTIFICATIONS" not in manifest_text:
+        manifest_text, replaced = re.subn(
+            r"(<manifest\b[^>]*>)",
+            r'\1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+            manifest_text,
+            count=1,
+        )
+        if replaced != 1:
+            fail("<manifest> anchor not found for POST_NOTIFICATIONS")
     if "androidx.core.content.FileProvider" not in manifest_text:
         provider = (
             '        <provider\n'
@@ -178,6 +187,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -287,6 +305,51 @@ class MainActivity : FlutterActivity() {
                         }
                         startActivity(Intent.createChooser(intent, "分享"))
                         result.success(true)
+                    }
+                    "notify" -> {
+                        val title = call.argument<String>("title") ?: "翰林院"
+                        val body = call.argument<String>("body") ?: ""
+                        // Permission is requested on demand, at first
+                        // dispatch completion, never at app launch.
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(
+                                this, Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                REQUEST_NOTIFY
+                            )
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val manager =
+                            getSystemService(Context.NOTIFICATION_SERVICE)
+                                as NotificationManager
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            manager.createNotificationChannel(
+                                NotificationChannel(
+                                    "tasks", "任务完成",
+                                    NotificationManager.IMPORTANCE_DEFAULT
+                                )
+                            )
+                        }
+                        val notification = NotificationCompat.Builder(this, "tasks")
+                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setContentTitle(title)
+                            .setContentText(body)
+                            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                            .setAutoCancel(true)
+                            .build()
+                        try {
+                            NotificationManagerCompat.from(this).notify(
+                                (System.currentTimeMillis() % 100000).toInt(),
+                                notification
+                            )
+                            result.success(true)
+                        } catch (_: SecurityException) {
+                            result.success(false)
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -461,6 +524,7 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val REQUEST_PICK = 4101
+        private const val REQUEST_NOTIFY = 4104
         private const val REQUEST_PICK_BACKUP = 4102
         private const val REQUEST_SAVE = 4103
     }

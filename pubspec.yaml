@@ -1,7 +1,7 @@
 name: model_office
 description: 翰林院 — 多模型协作工作台。
 publish_to: "none"
-version: 2.3.0+12
+version: 2.4.0+13
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -16,6 +16,7 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   shared_preferences: ^2.3.2
   path_provider: ^2.1.4
+  flutter_markdown: ^0.7.3+1
 
 dev_dependencies:
   flutter_test:

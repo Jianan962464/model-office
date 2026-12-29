@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../data/backup_service.dart';
+import '../../data/role_preset_repository.dart';
 import '../members/member_management_page.dart';
 
 class SettingsView extends StatelessWidget {
@@ -39,23 +40,23 @@ class SettingsView extends StatelessWidget {
                         builder: (_) => const MemberManagementPage()),
                   ),
                 ),
-                const Divider(height: 1, indent: 68, color: line),
-                _SettingsTile(
-                  icon: CupertinoIcons.paintbrush,
-                  title: '外观',
-                  subtitle: '浅色主题 · 深色后续接入',
-                  onTap: () => showDialog<void>(
-                    context: context,
-                    builder: (dialogContext) => AlertDialog(
-                      title: const Text('外观设置'),
-                      content: const Text('当前版本使用浅色主题。深色主题将在后续版本接入。'),
-                      actions: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(dialogContext),
-                            child: const Text('知道了')),
-                      ],
-                    ),
+                Divider(height: 1, indent: 68, color: line),
+                ValueListenableBuilder<ThemeMode>(
+                  valueListenable: appearanceMode,
+                  builder: (context, mode, _) => _SettingsTile(
+                    icon: CupertinoIcons.paintbrush,
+                    title: '外观',
+                    subtitle: appearanceLabel(mode),
+                    onTap: () => _pickAppearance(context, mode),
                   ),
+                ),
+                Divider(height: 1, indent: 68, color: line),
+                _SettingsTile(
+                  icon: CupertinoIcons.person_crop_square,
+                  title: '角色预置库',
+                  subtitle: '预置与自定义角色 · 一段话定义',
+                  onTap: () => Navigator.of(context).push(CupertinoPageRoute(
+                      builder: (_) => const RoleLibraryPage())),
                 ),
               ]),
             ),
@@ -69,7 +70,7 @@ class SettingsView extends StatelessWidget {
                   subtitle: '全数据一文件 · 含 API Key',
                   onTap: () => _exportBackup(context),
                 ),
-                const Divider(height: 1, indent: 68, color: line),
+                Divider(height: 1, indent: 68, color: line),
                 _SettingsTile(
                   icon: CupertinoIcons.square_arrow_down,
                   title: '导入备份',
@@ -88,7 +89,7 @@ class SettingsView extends StatelessWidget {
                 onTap: () => showAboutDialog(
                   context: context,
                   applicationName: '翰林院',
-                  applicationVersion: '2.3.0',
+                  applicationVersion: '2.4.0',
                   applicationLegalese: '多模型协作工作台',
                 ),
               ),
@@ -96,7 +97,7 @@ class SettingsView extends StatelessWidget {
             const SizedBox(height: 18),
             const Center(
               child: Text(
-                '翰林院  ·  VERSION 2.3.0',
+                '翰林院  ·  VERSION 2.4.0',
                 style: TextStyle(
                     fontSize: 9,
                     letterSpacing: 1.15,
@@ -107,6 +108,44 @@ class SettingsView extends StatelessWidget {
           ],
         ),
       );
+
+  Future<void> _pickAppearance(BuildContext context, ThemeMode current) async {
+    final picked = await showModalBottomSheet<ThemeMode>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final mode in ThemeMode.values)
+              ListTile(
+                leading: Icon(
+                    switch (mode) {
+                      ThemeMode.light => CupertinoIcons.sun_max,
+                      ThemeMode.dark => CupertinoIcons.moon,
+                      ThemeMode.system => CupertinoIcons.circle_lefthalf_fill,
+                    },
+                    color: ink),
+                title: Text(appearanceLabel(mode),
+                    style: TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w500, color: ink)),
+                trailing: mode == current
+                    ? const Icon(CupertinoIcons.checkmark, color: blue)
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, mode),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (picked != null) await setAppearance(picked);
+  }
 
   static const _channel = MethodChannel('modeloffice/files');
 
@@ -254,18 +293,252 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        leading: IconBadge(
-            icon: icon,
-            size: 38,
-            iconSize: 19,
-            background: const Color(0xFFEAF1FF)),
+        leading:
+            IconBadge(icon: icon, size: 38, iconSize: 19, background: iconTint),
         title: Text(title,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
-        subtitle:
-            Text(subtitle, style: const TextStyle(fontSize: 11, color: muted)),
-        trailing:
-            const Icon(CupertinoIcons.chevron_right, size: 15, color: muted),
+        subtitle: Text(subtitle, style: TextStyle(fontSize: 11, color: muted)),
+        trailing: Icon(CupertinoIcons.chevron_right, size: 15, color: muted),
         onTap: onTap,
+      );
+}
+
+/// Pick a role from preset/custom library; definition is one paragraph
+/// and copyable. Used by group roles and task assignment.
+Future<RolePreset?> showRolePresetPicker(BuildContext context) async {
+  final roles = await RolePresetRepository().loadAllRoles();
+  if (!context.mounted) return null;
+  return showModalBottomSheet<RolePreset>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) => SafeArea(
+      top: false,
+      child: Container(
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * .82),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('选择角色',
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
+          ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: ListView(shrinkWrap: true, children: [
+              for (final role in roles)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(role.name,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: ink)),
+                  subtitle: Text(role.definition,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          TextStyle(fontSize: 11, height: 1.5, color: muted)),
+                  trailing: IconButton(
+                    tooltip: '复制角色定义',
+                    icon:
+                        Icon(CupertinoIcons.doc_on_doc, size: 17, color: muted),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                          ClipboardData(text: role.definition));
+                      if (sheetContext.mounted) {
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            const SnackBar(content: Text('角色定义已复制')));
+                      }
+                    },
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, role),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    ),
+  );
+}
+
+class RoleLibraryPage extends StatefulWidget {
+  const RoleLibraryPage({super.key});
+  @override
+  State<RoleLibraryPage> createState() => _RoleLibraryPageState();
+}
+
+class _RoleLibraryPageState extends State<RoleLibraryPage> {
+  List<RolePreset> _custom = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final custom = await RolePresetRepository().loadCustomRoles();
+    if (mounted) {
+      setState(() {
+        _custom = custom;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _editRole([RolePreset? existing]) async {
+    final name = TextEditingController(text: existing?.name ?? '');
+    final definition = TextEditingController(text: existing?.definition ?? '');
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(
+              20, 18, 20, MediaQuery.viewInsetsOf(sheetContext).bottom + 24),
+          decoration: BoxDecoration(
+            color: canvas,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(existing == null ? '新建自定义角色' : '编辑自定义角色',
+                    style: TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
+                const SizedBox(height: 16),
+                const FieldLabel('角色名'),
+                TextField(
+                    controller: name,
+                    keyboardType: TextInputType.text,
+                    decoration: appInputDecoration('如：法务审查')),
+                const SizedBox(height: 14),
+                const FieldLabel('角色定义（一段话）'),
+                TextField(
+                    controller: definition,
+                    keyboardType: TextInputType.multiline,
+                    minLines: 4,
+                    maxLines: 8,
+                    decoration: appInputDecoration('职责、产出、边界写成一段话')),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: buttonHeight,
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(sheetContext, true),
+                    style: FilledButton.styleFrom(
+                        backgroundColor: ink,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(buttonRadius))),
+                    child: const Text('保存角色'),
+                  ),
+                ),
+              ]),
+        ),
+      ),
+    );
+    if (saved != true || name.text.trim().isEmpty) return;
+    await RolePresetRepository().saveCustomRole(RolePreset(
+        existing?.id ?? '', name.text.trim(), definition.text.trim(),
+        isCustom: true));
+    await _load();
+  }
+
+  Widget _roleTile(RolePreset role, {bool custom = false}) => Surface(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          title: Text(role.name,
+              style: TextStyle(
+                  fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
+          subtitle: Text(role.definition,
+              style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: '复制角色定义',
+              icon: Icon(CupertinoIcons.doc_on_doc, size: 17, color: muted),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: role.definition));
+                if (mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(const SnackBar(content: Text('角色定义已复制')));
+                }
+              },
+            ),
+            if (custom) ...[
+              IconButton(
+                tooltip: '编辑角色',
+                icon: Icon(CupertinoIcons.pencil, size: 17, color: muted),
+                onPressed: () => _editRole(role),
+              ),
+              IconButton(
+                tooltip: '删除角色',
+                icon: const Icon(CupertinoIcons.trash,
+                    size: 17, color: Color(0xFFD9534F)),
+                onPressed: () async {
+                  await RolePresetRepository().deleteCustomRole(role.id);
+                  await _load();
+                },
+              ),
+            ],
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: canvas,
+        appBar: AppBar(
+          backgroundColor: canvas,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          title: const Text('角色预置库',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          actions: [
+            IconButton(
+              tooltip: '新建自定义角色',
+              onPressed: () => _editRole(),
+              icon: const Icon(CupertinoIcons.plus),
+            ),
+          ],
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 12,
+                    pageHorizontalPadding, pageBottomPadding),
+                children: [
+                  const SectionHeading('预置角色', topPadding: 8),
+                  for (final role in kRolePresets) ...[
+                    _roleTile(role),
+                    const SizedBox(height: 10),
+                  ],
+                  const SectionHeading('自定义角色'),
+                  if (_custom.isEmpty)
+                    Surface(
+                      child: Text('还没有自定义角色，点右上角 + 新建。',
+                          style: TextStyle(fontSize: 12, color: muted)),
+                    )
+                  else
+                    for (final role in _custom) ...[
+                      _roleTile(role, custom: true),
+                      const SizedBox(height: 10),
+                    ],
+                ],
+              ),
       );
 }

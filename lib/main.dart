@@ -18,23 +18,38 @@ import 'features/tasks/task_execution_engine.dart';
 export 'core/theme/app_theme.dart'
     show PageScaffold, SectionHeading, Surface, blue, canvas, ink, line, muted;
 
-void main() => runApp(const ModelOfficeApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await loadAppearance();
+  runApp(const ModelOfficeApp());
+}
 
 class ModelOfficeApp extends StatelessWidget {
   const ModelOfficeApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: '翰林院',
-        locale: const Locale('zh', 'CN'),
-        supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-        ],
-        theme: buildAppTheme(),
-        home: const AppShell(),
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: appearanceMode,
+        builder: (context, mode, _) {
+          final platform = MediaQuery.platformBrightnessOf(context);
+          final brightness = switch (mode) {
+            ThemeMode.light => Brightness.light,
+            ThemeMode.dark => Brightness.dark,
+            ThemeMode.system => platform,
+          };
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            title: '翰林院',
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            theme: buildAppTheme(brightness),
+            home: const AppShell(),
+          );
+        },
       );
 }
 
@@ -76,7 +91,7 @@ class _AppShellState extends State<AppShell> {
           ? FloatingActionButton.small(
               heroTag: 'settings',
               elevation: 0,
-              backgroundColor: Colors.white,
+              backgroundColor: surfaceColor,
               foregroundColor: ink,
               onPressed: () => Navigator.of(context).push(
                   CupertinoPageRoute(builder: (_) => const SettingsView())),
@@ -94,10 +109,9 @@ class _AppShellState extends State<AppShell> {
                   filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .92),
+                      color: surfaceColor.withValues(alpha: .92),
                       borderRadius: BorderRadius.circular(28),
-                      border:
-                          Border.all(color: const Color(0xFFE7EAF0)),
+                      border: Border.all(color: line),
                       boxShadow: const [
                         BoxShadow(
                             color: Color(0x0D0D2848),
@@ -175,6 +189,11 @@ class HomeView extends StatefulWidget {
 
 class _HomeViewState extends State<HomeView> {
   List<_RecentItem> _recent = [];
+  List<ModelMemberConfig> _members = [];
+  int _conversationCount = 0;
+  int _messageCount = 0;
+  int _taskDone = 0;
+  int _taskTotal = 0;
   bool _loadingRecent = true;
 
   @override
@@ -240,6 +259,13 @@ class _HomeViewState extends State<HomeView> {
     ]..sort((a, b) => b.timeMillis.compareTo(a.timeMillis));
     setState(() {
       _recent = items.take(5).toList();
+      _members = members;
+      _conversationCount = conversations.length;
+      _messageCount =
+          conversations.fold(0, (sum, c) => sum + c.messages.length);
+      _taskTotal = snapshots.length;
+      _taskDone =
+          snapshots.where((s) => s.status == TaskRunStatus.completed).length;
       _loadingRecent = false;
     });
   }
@@ -251,6 +277,50 @@ class _HomeViewState extends State<HomeView> {
           _WorkspaceHero(
               onOpenConversations: widget.onOpenConversations,
               onOpenTasks: widget.onOpenTasks),
+          const SectionHeading('成员统计'),
+          Surface(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+            child: Row(children: [
+              _StatCell(
+                  label: '启用成员',
+                  value:
+                      '${_members.where((m) => m.enabled).length}/${_members.length}'),
+              _StatCell(label: '会话', value: '$_conversationCount'),
+              _StatCell(label: '消息', value: '$_messageCount'),
+              _StatCell(label: '任务完成', value: '$_taskDone/$_taskTotal'),
+            ]),
+          ),
+          if (_members.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Surface(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                for (var i = 0; i < _members.length; i++) ...[
+                  if (i > 0) Divider(height: 1, indent: 68, color: line),
+                  ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: MemberAvatar(
+                        name: _members[i].displayName,
+                        size: 38,
+                        available: _members[i].enabled),
+                    title: Text(_members[i].displayName,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: ink)),
+                    subtitle: Text(
+                        _members[i].enabled
+                            ? _members[i].modelId
+                            : '已禁用 · ${_members[i].modelId}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: muted)),
+                  ),
+                ],
+              ]),
+            ),
+          ],
           const SectionHeading('工作空间'),
           Surface(
               padding: EdgeInsets.zero,
@@ -260,20 +330,20 @@ class _HomeViewState extends State<HomeView> {
                     title: '会话',
                     detail: '与单个成员交流，或发起群聊讨论',
                     onTap: widget.onOpenConversations),
-                const Divider(height: 1, indent: 68, color: line),
+                Divider(height: 1, indent: 68, color: line),
                 _QuickRow(
                     icon: CupertinoIcons.checkmark_seal,
                     title: '任务中心',
                     detail: '拆分目标、分配角色并追踪执行',
                     onTap: widget.onOpenTasks),
-                const Divider(height: 1, indent: 68, color: line),
+                Divider(height: 1, indent: 68, color: line),
                 _QuickRow(
                     icon: CupertinoIcons.archivebox,
                     title: '档案',
                     detail: '集中查看沉淀的内容与交付物',
                     onTap: widget.onOpenArchive),
               ])),
-          const SectionHeading('最近动态',
+          SectionHeading('最近动态',
               trailing: Text('RECENT',
                   style: TextStyle(
                       fontSize: 10,
@@ -286,7 +356,7 @@ class _HomeViewState extends State<HomeView> {
               child: Center(child: CircularProgressIndicator()),
             )
           else if (_recent.isEmpty)
-            const Surface(
+            Surface(
               padding: EdgeInsets.symmetric(horizontal: 18, vertical: 22),
               child: Row(children: [
                 IconBadge(
@@ -315,38 +385,54 @@ class _HomeViewState extends State<HomeView> {
               padding: EdgeInsets.zero,
               child: Column(children: [
                 for (var i = 0; i < _recent.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, indent: 68, color: line),
+                  if (i > 0) Divider(height: 1, indent: 68, color: line),
                   ListTile(
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
                     leading: IconBadge(
                         icon: _recent[i].icon,
                         size: 38,
-                        background: const Color(0xFFEFF1F4),
+                        background: quietTint,
                         foreground: ink),
                     title: Row(children: [
                       Expanded(
                         child: Text(_recent[i].title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: ink)),
                       ),
                       Text(formatChatTime(_recent[i].timeMillis),
-                          style: const TextStyle(fontSize: 10, color: muted)),
+                          style: TextStyle(fontSize: 10, color: muted)),
                     ]),
                     subtitle: Text(_recent[i].detail,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: muted)),
+                        style: TextStyle(fontSize: 11, color: muted)),
                     onTap: _recent[i].onTap,
                   ),
                 ],
               ]),
             ),
         ],
+      );
+}
+
+class _StatCell extends StatelessWidget {
+  const _StatCell({required this.label, required this.value});
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Column(children: [
+          Text(value,
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
+          const SizedBox(height: 4),
+          Text(label, style: TextStyle(fontSize: 11, color: muted)),
+        ]),
       );
 }
 
@@ -454,7 +540,7 @@ class _WorkspaceHero extends StatelessWidget {
                   label: const Text('进入会话'),
                   style: FilledButton.styleFrom(
                     foregroundColor: const Color(0xFF1B2A43),
-                    backgroundColor: const Color(0xFFEFF1F4),
+                    backgroundColor: quietTint,
                     minimumSize: const Size(0, buttonHeight),
                     textStyle: const TextStyle(
                         fontSize: 12, fontWeight: FontWeight.w700),
@@ -499,17 +585,12 @@ class _QuickRow extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
         leading: IconBadge(
-            icon: icon,
-            size: 38,
-            background: const Color(0xFFEFF1F4),
-            foreground: ink),
+            icon: icon, size: 38, background: quietTint, foreground: ink),
         title: Text(title,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 14, fontWeight: FontWeight.w600, color: ink)),
-        subtitle:
-            Text(detail, style: const TextStyle(fontSize: 11, color: muted)),
-        trailing:
-            const Icon(CupertinoIcons.chevron_right, size: 15, color: muted),
+        subtitle: Text(detail, style: TextStyle(fontSize: 11, color: muted)),
+        trailing: Icon(CupertinoIcons.chevron_right, size: 15, color: muted),
         onTap: onTap,
       );
 }

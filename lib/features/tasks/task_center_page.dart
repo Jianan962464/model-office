@@ -12,6 +12,8 @@ import '../../data/task_draft_repository.dart';
 import '../conversations/attachment_picker.dart';
 import '../../data/model_member_repository.dart';
 import 'task_context_resolver.dart';
+import 'package:flutter/services.dart';
+import '../settings/settings_page.dart' show showRolePresetPicker;
 
 class TaskCenterPage extends StatefulWidget {
   const TaskCenterPage({super.key, this.refreshTick = 0});
@@ -158,6 +160,15 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
               onUpdate: onUpdate,
             );
       await _executionRepository.saveSnapshot(snapshot);
+      try {
+        await const MethodChannel('modeloffice/files').invokeMethod('notify', {
+          'title': _taskStatusLabel(snapshot.status),
+          'body': '「${draft.title}」完成 ${snapshot.completedCount}/${snapshot.members.length}'
+              '${snapshot.failedCount > 0 ? '，失败 ${snapshot.failedCount}' : ''}',
+        });
+      } catch (_) {
+        // Notification is best-effort; result dialog still shows.
+      }
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -179,8 +190,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w700))),
                               Text(_memberStatusLabel(member.status),
-                                  style: const TextStyle(
-                                      fontSize: 11, color: muted)),
+                                  style: TextStyle(fontSize: 11, color: muted)),
                             ]),
                             const SizedBox(height: 5),
                             if (member.output != null)
@@ -191,7 +201,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                               CopyableText(member.error!,
                                   style: const TextStyle(
                                       fontSize: 12, color: Color(0xFFB34A4A))),
-                              const Text('长按可复制完整错误',
+                              Text('长按可复制完整错误',
                                   style: TextStyle(fontSize: 10, color: muted)),
                             ],
                           ],
@@ -272,7 +282,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                   subtitle: '明确目标、分配职责、追踪交付。',
                   action: IconButton(
                       onPressed: _createDraft,
-                      icon: const Icon(CupertinoIcons.plus, color: ink)),
+                      icon: Icon(CupertinoIcons.plus, color: ink)),
                 ),
               )),
               SliverToBoxAdapter(
@@ -304,7 +314,7 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
                     horizontal: pageHorizontalPadding),
                 child: SectionHeading('任务列表',
                     trailing: Text('${_visibleDrafts.length} 项',
-                        style: const TextStyle(fontSize: 11, color: muted))),
+                        style: TextStyle(fontSize: 11, color: muted))),
               )),
               if (_loading)
                 const SliverFillRemaining(
@@ -419,7 +429,7 @@ class _TaskComposerState extends State<_TaskComposer> {
               BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
           padding: EdgeInsets.fromLTRB(
               20, 14, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
               color: canvas,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
           child: SingleChildScrollView(
@@ -432,14 +442,14 @@ class _TaskComposerState extends State<_TaskComposer> {
                         width: 42,
                         height: 4,
                         decoration: BoxDecoration(
-                            color: const Color(0xFFD7DDE7),
+                            color: line,
                             borderRadius: BorderRadius.circular(4)))),
                 const SizedBox(height: 22),
-                const Text('新建任务草稿',
+                Text('新建任务草稿',
                     style: TextStyle(
                         fontSize: 24, fontWeight: FontWeight.w700, color: ink)),
                 const SizedBox(height: 6),
-                const Text('先定义任务目标，成员与任务角色在下一步分配。',
+                Text('先定义任务目标，成员与任务角色在下一步分配。',
                     style: TextStyle(fontSize: 12, color: muted)),
                 const SizedBox(height: 22),
                 const FieldLabel('任务名称'),
@@ -473,7 +483,7 @@ class _TaskComposerState extends State<_TaskComposer> {
                       : '继续添加（${_attachments.length}/6）'),
                 ),
                 const SizedBox(height: 6),
-                const Text('派活时附件随任务发给每位成员：图片按多模态发送，文本文件内容附带并标注文件名。',
+                Text('派活时附件随任务发给每位成员：图片按多模态发送，文本文件内容附带并标注文件名。',
                     style: TextStyle(fontSize: 11, color: muted)),
                 const SizedBox(height: 20),
                 const FieldLabel('执行方式'),
@@ -540,7 +550,7 @@ class _TaskComposerState extends State<_TaskComposer> {
                       decoration: appInputDecoration('说明与其他角色如何交接')),
                 ],
                 const SizedBox(height: 10),
-                const Text('角色属于任务，不绑定模型成员。角色定义会保存版本快照；成员分配在保存草稿后进行。',
+                Text('角色属于任务，不绑定模型成员。角色定义会保存版本快照；成员分配在保存草稿后进行。',
                     style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
                 const SizedBox(height: 22),
                 SizedBox(
@@ -627,7 +637,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
     final members = await _membersRepository.loadMembers();
     if (!mounted) return;
     setState(() {
-      _members = members;
+      _members = members.where((m) => m.enabled).toList();
       _loading = false;
     });
   }
@@ -763,24 +773,41 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(widget.draft.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                     color: ink)),
                             const SizedBox(height: 6),
                             Text(widget.draft.goal,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 12, height: 1.55, color: muted)),
                           ]),
                     ),
                     const SizedBox(height: 20),
                     Row(children: [
-                      const Expanded(
+                      Expanded(
                           child: Text('任务内角色定义',
                               style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
                                   color: ink))),
+                      TextButton.icon(
+                          onPressed: () async {
+                            final preset = await showRolePresetPicker(context);
+                            if (preset != null && mounted) {
+                              setState(() => _roles.add(TaskRoleDefinition(
+                                    id: 'preset_${preset.id}_${DateTime.now().microsecondsSinceEpoch}',
+                                    name: preset.name,
+                                    responsibilities: preset.definition,
+                                    contextScope: 'task_and_shared_sources',
+                                    outputFormat: '按角色定义产出',
+                                    prohibitions: '',
+                                    collaborationRules: '',
+                                  )));
+                            }
+                          },
+                          icon: const Icon(CupertinoIcons.book, size: 14),
+                          label: const Text('从预置库选')),
                       TextButton.icon(
                           onPressed: _addCustomRole,
                           icon: const Icon(CupertinoIcons.plus, size: 14),
@@ -794,44 +821,44 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(role.name,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
                                           color: ink)),
                                   const SizedBox(height: 6),
                                   Text(role.responsibilities,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 11,
                                           height: 1.5,
                                           color: muted)),
                                   const SizedBox(height: 8),
                                   Text(
                                       '上下文：${role.contextScope}  ·  产出：${role.outputFormat}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 10, color: muted)),
                                   if (role.prohibitions.isNotEmpty)
                                     Text('禁止：${role.prohibitions}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 10, color: muted)),
                                   if (role.collaborationRules.isNotEmpty)
                                     Text('协作：${role.collaborationRules}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 10, color: muted)),
                                 ]),
                           ),
                         )),
                     const SizedBox(height: 14),
-                    const Text('成员分配',
+                    Text('成员分配',
                         style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: ink)),
                     const SizedBox(height: 6),
-                    const Text('同一成员在不同任务中可以承担不同角色；保存时会冻结角色定义快照。',
+                    Text('同一成员在不同任务中可以承担不同角色；保存时会冻结角色定义快照。',
                         style: TextStyle(fontSize: 11, color: muted)),
                     const SizedBox(height: 10),
                     if (_members.isEmpty)
-                      const Surface(
+                      Surface(
                         padding: EdgeInsets.all(20),
                         child: Text('尚未添加模型成员。请先前往「设置 → 成员管理」添加成员。',
                             style: TextStyle(fontSize: 12, color: muted)),
@@ -856,14 +883,14 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
                                   }
                                 }),
                                 title: Text(member.displayName,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                         color: ink)),
                                 subtitle: Text(
                                     '${member.modelId} · ${member.apiProfileName}',
-                                    style: const TextStyle(
-                                        fontSize: 10, color: muted)),
+                                    style:
+                                        TextStyle(fontSize: 10, color: muted)),
                                 activeColor: blue,
                               ),
                               if (selectedRole != null)
@@ -956,40 +983,36 @@ class _DraftCard extends StatelessWidget {
           Row(children: [
             Expanded(
                 child: Text(draft.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: ink))),
             Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
-                    color: const Color(0xFFF0F3F8),
-                    borderRadius: BorderRadius.circular(10)),
-                child: Text(_badge,
-                    style: const TextStyle(fontSize: 10, color: muted))),
+                    color: quietTint, borderRadius: BorderRadius.circular(10)),
+                child:
+                    Text(_badge, style: TextStyle(fontSize: 10, color: muted))),
           ]),
           const SizedBox(height: 8),
           Text(draft.goal,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, height: 1.5, color: muted)),
+              style: TextStyle(fontSize: 12, height: 1.5, color: muted)),
           if (draft.attachments.isNotEmpty) ...[
             const SizedBox(height: 10),
             AttachmentViews(attachments: draft.attachments),
           ],
           const SizedBox(height: 12),
           Row(children: [
-            const Icon(CupertinoIcons.arrow_2_circlepath,
-                size: 13, color: muted),
+            Icon(CupertinoIcons.arrow_2_circlepath, size: 13, color: muted),
             const SizedBox(width: 5),
-            Text(draft.mode,
-                style: const TextStyle(fontSize: 10, color: muted)),
+            Text(draft.mode, style: TextStyle(fontSize: 10, color: muted)),
             const SizedBox(width: 14),
-            const Icon(CupertinoIcons.person_crop_circle,
-                size: 13, color: muted),
+            Icon(CupertinoIcons.person_crop_circle, size: 13, color: muted),
             const SizedBox(width: 5),
             Text('成员：${draft.assignments.length} 位',
-                style: const TextStyle(fontSize: 10, color: muted)),
+                style: TextStyle(fontSize: 10, color: muted)),
           ]),
           if (progress != null) ...[
             const SizedBox(height: 12),
@@ -997,12 +1020,12 @@ class _DraftCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   '已完成 ${progress!.completedCount} / ${progress!.members.length}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w600, color: ink),
                 ),
               ),
               Text('失败 ${progress!.failedCount}',
-                  style: const TextStyle(fontSize: 10, color: muted)),
+                  style: TextStyle(fontSize: 10, color: muted)),
             ]),
             const SizedBox(height: 7),
             ClipRRect(
@@ -1013,7 +1036,7 @@ class _DraftCard extends StatelessWidget {
                     : (progress!.completedCount + progress!.failedCount) /
                         progress!.members.length,
                 minHeight: 5,
-                backgroundColor: const Color(0xFFEFF1F4),
+                backgroundColor: quietTint,
                 valueColor: const AlwaysStoppedAnimation<Color>(blue),
               ),
             ),
@@ -1051,7 +1074,7 @@ class _DraftCard extends StatelessWidget {
                               children: [
                                 Text(
                                     '${member.assignment.memberName} · ${_memberStatus(member.status)}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                         color: ink)),

@@ -130,14 +130,14 @@ class _ArchiveViewState extends State<ArchiveView> {
                     _filter == _ArchiveFilter.tasks
                         ? _ArchiveFilter.all
                         : _ArchiveFilter.tasks)),
-            const Divider(height: 1, indent: 68, color: line),
+            Divider(height: 1, indent: 68, color: line),
             _ArchiveRow(
                 icon: CupertinoIcons.person_2,
                 title: '成员产出',
                 count: '$_outputCount 项',
                 selected: false,
                 onTap: () => setState(() => _filter = _ArchiveFilter.tasks)),
-            const Divider(height: 1, indent: 68, color: line),
+            Divider(height: 1, indent: 68, color: line),
             _ArchiveRow(
                 icon: CupertinoIcons.chat_bubble_2,
                 title: '会话记录',
@@ -149,7 +149,7 @@ class _ArchiveViewState extends State<ArchiveView> {
                         : _ArchiveFilter.conversations)),
           ]),
         ),
-        const SectionHeading(
+        SectionHeading(
           '最近归档',
           trailing: Text(
             'RECENT',
@@ -184,7 +184,7 @@ class _ArchiveViewState extends State<ArchiveView> {
                       title: Text(_taskTitle(snapshot),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                               color: ink)),
@@ -192,8 +192,8 @@ class _ArchiveViewState extends State<ArchiveView> {
                           '${_statusLabel(snapshot.status)} · 完成 ${snapshot.completedCount}/${snapshot.members.length}'
                           '${snapshot.failedCount > 0 ? ' · 失败 ${snapshot.failedCount}' : ''}'
                           '${snapshot.updatedAtMillis > 0 ? ' · ${formatChatTime(snapshot.updatedAtMillis)}' : ''}',
-                          style: const TextStyle(fontSize: 11, color: muted)),
-                      trailing: const Icon(CupertinoIcons.chevron_right,
+                          style: TextStyle(fontSize: 11, color: muted)),
+                      trailing: Icon(CupertinoIcons.chevron_right,
                           size: 15, color: muted),
                       onTap: () => _openSnapshot(snapshot),
                     ),
@@ -214,14 +214,14 @@ class _ArchiveViewState extends State<ArchiveView> {
                               : conversation.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                               color: ink)),
                       subtitle: Text(
                           '${conversation.messages.length} 条消息 · ${formatChatTime(conversation.updatedAtMillis)}',
-                          style: const TextStyle(fontSize: 11, color: muted)),
-                      trailing: const Icon(CupertinoIcons.chevron_right,
+                          style: TextStyle(fontSize: 11, color: muted)),
+                      trailing: Icon(CupertinoIcons.chevron_right,
                           size: 15, color: muted),
                       onTap: () => _openConversation(conversation),
                     ),
@@ -273,7 +273,7 @@ class _TaskArchivePage extends StatelessWidget {
                 '完成 ${snapshot.completedCount}/${snapshot.members.length}'
                 '${snapshot.failedCount > 0 ? ' · 失败 ${snapshot.failedCount}（可在任务页重试）' : ''}'
                 '${snapshot.updatedAtMillis > 0 ? ' · ${formatChatTime(snapshot.updatedAtMillis)}' : ''}',
-                style: const TextStyle(fontSize: 12, color: muted)),
+                style: TextStyle(fontSize: 12, color: muted)),
             if (attachments.isNotEmpty) ...[
               const SizedBox(height: 14),
               AttachmentViews(attachments: attachments),
@@ -293,19 +293,18 @@ class _TaskArchivePage extends StatelessWidget {
                             Expanded(
                               child: Text(
                                   '${member.assignment.memberName} · ${member.assignment.roleSnapshot.name}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
                                       color: ink)),
                             ),
                             Text(_memberStatus(member.status),
-                                style: const TextStyle(
-                                    fontSize: 11, color: muted)),
+                                style: TextStyle(fontSize: 11, color: muted)),
                           ]),
                           const SizedBox(height: 10),
                           if (member.output != null)
                             CopyableText(member.output!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 13, height: 1.6, color: ink))
                           else if (member.error != null) ...[
                             CopyableText(member.error!,
@@ -314,10 +313,10 @@ class _TaskArchivePage extends StatelessWidget {
                                     height: 1.6,
                                     color: Color(0xFFB34A4A))),
                             const SizedBox(height: 4),
-                            const Text('长按可复制完整错误',
+                            Text('长按可复制完整错误',
                                 style: TextStyle(fontSize: 10, color: muted)),
                           ] else
-                            const Text('暂无产出',
+                            Text('暂无产出',
                                 style: TextStyle(fontSize: 12, color: muted)),
                         ]),
                   ),
@@ -353,9 +352,9 @@ class _ArchiveRow extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: selected ? blue : ink)),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(count, style: const TextStyle(fontSize: 12, color: muted)),
+          Text(count, style: TextStyle(fontSize: 12, color: muted)),
           const SizedBox(width: 6),
-          const Icon(CupertinoIcons.chevron_right, size: 14, color: muted),
+          Icon(CupertinoIcons.chevron_right, size: 14, color: muted),
         ]),
         onTap: onTap,
       );

@@ -1,22 +1,27 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../data/conversation_repository.dart';
 import '../../data/model_member_repository.dart';
 import 'attachment_picker.dart';
 import 'chat_member_invoker.dart';
+import '../settings/settings_page.dart' show showRolePresetPicker;
 
-const _chatBackground = Color(0xFFF7F8FA);
-const _ownBubble = Color(0xFFD9E9FF);
-const _memberBubble = Color(0xFFEFF1F4);
-const _inputFill = Color(0xFFEFF1F4);
+Color get _chatBackground => canvas;
+Color get _ownBubble =>
+    isDarkMode ? const Color(0xFF274A7C) : const Color(0xFFD9E9FF);
+Color get _memberBubble => quietTint;
+Color get _inputFill => quietTint;
 
 /// Sends one turn to a member and returns the reply text. Injectable so
 /// widget tests can drive the page without a network.
 typedef ChatReplyFn = Future<String> Function(
-    ModelMemberConfig member, List<Map<String, Object?>> messages);
+    ModelMemberConfig member, List<Map<String, Object?>> messages,
+    {void Function(String delta)? onDelta,
+    void Function(String reason)? onFallback});
 
 /// Display name inside a conversation: group role name wins, otherwise
 /// the member's custom/model name. Roles never leak into single chat.
@@ -78,9 +83,11 @@ List<Map<String, Object?>> buildChatContext({
     {'role': 'system', 'content': system},
     for (final message in recent)
       if (message.isUser)
-        {'role': 'user',
+        {
+          'role': 'user',
           'content':
-              attachmentContentParts(withQuote(message), message.attachments)}
+              attachmentContentParts(withQuote(message), message.attachments)
+        }
       else if (message.senderId == member.id && !message.isHostSummary)
         {'role': 'assistant', 'content': message.content}
       else
@@ -108,10 +115,9 @@ List<Map<String, Object?>> buildHostSummaryPrompt({
   return [
     {
       'role': 'system',
-      'content':
-          '你是「${host.displayName}」，担任 翰林院群聊「${conversation.title}」的主持人，'
-              '负责汇总讨论。只汇总已有发言，不编造任何人没说过的内容；'
-              '有分歧就如实保留分歧，不要替任何人改口。'
+      'content': '你是「${host.displayName}」，担任 翰林院群聊「${conversation.title}」的主持人，'
+          '负责汇总讨论。只汇总已有发言，不编造任何人没说过的内容；'
+          '有分歧就如实保留分歧，不要替任何人改口。'
     },
     {
       'role': 'user',
@@ -141,13 +147,18 @@ class _ChatPageState extends State<ChatPage> {
   final Set<String> _pendingIds = {};
   final List<ChatAttachment> _pendingAttachments = [];
   ChatMessage? _pendingQuote;
+  final Map<String, String> _streamingText = {};
+  final Map<String, String> _streamNotice = {};
 
   bool get _busy => _pendingIds.isNotEmpty;
 
   ChatReplyFn get _reply =>
       widget.replyFn ??
-      (member, messages) =>
-          ChatMemberInvoker().call(member: member, messages: messages);
+      (member, messages, {onDelta, onFallback}) => ChatMemberInvoker().call(
+          member: member,
+          messages: messages,
+          onDelta: onDelta,
+          onFallback: onFallback);
 
   /// Roster members that still exist, in conversation order.
   List<ModelMemberConfig> get _roster {
@@ -179,9 +190,8 @@ class _ChatPageState extends State<ChatPage> {
         .syncMemberNames({for (final m in members) m.id: m.displayName});
     if (!mounted) return;
     setState(() {
-      _conversation = healed
-          .where((c) => c.id == widget.conversationId)
-          .firstOrNull;
+      _conversation =
+          healed.where((c) => c.id == widget.conversationId).firstOrNull;
       _allMembers = members;
       _loading = false;
     });
@@ -262,7 +272,7 @@ class _ChatPageState extends State<ChatPage> {
         quote: quote));
     if (!mounted || _conversation == null) return;
 
-    final roster = _roster;
+    final roster = _roster.where((m) => m.enabled).toList();
     final mentioned =
         mentionedMembers(text, roster, roles: conversation.memberRoles);
     // @ someone: only they reply. No @: every group member replies in
@@ -273,8 +283,8 @@ class _ChatPageState extends State<ChatPage> {
         senderId: 'system',
         senderName: '系统',
         content: conversation.isGroup
-            ? '群聊成员已全部被删除，无法回复。历史记录保留，可在会话列表长按删除本群。'
-            : '该成员已被删除，无法回复。历史记录保留。',
+            ? '群聊成员已全部删除或禁用，无法回复。历史记录保留，可在会话列表长按解散本群。'
+            : '该成员已被删除或禁用，无法回复。历史记录保留。',
         isError: true,
       ));
       return;
@@ -292,7 +302,19 @@ class _ChatPageState extends State<ChatPage> {
     _scrollToBottom();
     await Future.wait(targets.map((member) async {
       try {
-        final reply = await _reply(member, contexts[member.id]!);
+        final reply =
+            await _reply(member, contexts[member.id]!, onDelta: (delta) {
+          if (!mounted) return;
+          setState(() => _streamingText[member.id] =
+              (_streamingText[member.id] ?? '') + delta);
+          _scrollToBottom();
+        }, onFallback: (reason) {
+          if (!mounted) return;
+          setState(() {
+            _streamingText.remove(member.id);
+            _streamNotice[member.id] = '流式不可用（$reason），已切换非流式等待…';
+          });
+        });
         await _append(_message(
             senderId: member.id,
             senderName: conversationDisplayName(_conversation!, member),
@@ -306,9 +328,23 @@ class _ChatPageState extends State<ChatPage> {
           isError: true,
         ));
       } finally {
-        if (mounted) setState(() => _pendingIds.remove(member.id));
+        if (mounted) {
+          setState(() {
+            _pendingIds.remove(member.id);
+            _streamingText.remove(member.id);
+            _streamNotice.remove(member.id);
+          });
+        }
       }
     }));
+    // Host auto-summary when enabled for this group.
+    final after = _conversation;
+    if (after != null && after.isGroup && after.hostSummaryEnabled) {
+      final host = _roster
+          .where((m) => m.id == after.hostMemberId && m.enabled)
+          .firstOrNull;
+      if (host != null && mounted) await _summarize(host);
+    }
   }
 
   /// Long-press menu on any message, Muse style: 回复 (quote), 复制,
@@ -324,7 +360,7 @@ class _ChatPageState extends State<ChatPage> {
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: surfaceColor,
             borderRadius: BorderRadius.circular(24),
             boxShadow: const [
               BoxShadow(
@@ -334,14 +370,11 @@ class _ChatPageState extends State<ChatPage> {
             ],
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _menuRow(sheetContext, CupertinoIcons.arrowshape_turn_up_left,
-                '回复', 'quote'),
-            _menuRow(
-                sheetContext, CupertinoIcons.doc_on_doc, '复制', 'copy'),
-            _menuRow(sheetContext, CupertinoIcons.text_cursor, '选择',
-                'select'),
-            _menuRow(
-                sheetContext, CupertinoIcons.share, '分享', 'share'),
+            _menuRow(sheetContext, CupertinoIcons.arrowshape_turn_up_left, '回复',
+                'quote'),
+            _menuRow(sheetContext, CupertinoIcons.doc_on_doc, '复制', 'copy'),
+            _menuRow(sheetContext, CupertinoIcons.text_cursor, '选择', 'select'),
+            _menuRow(sheetContext, CupertinoIcons.share, '分享', 'share'),
           ]),
         ),
       ),
@@ -379,14 +412,14 @@ class _ChatPageState extends State<ChatPage> {
                 ],
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('长按框选要复制的文字',
+                Text('长按框选要复制的文字',
                     style: TextStyle(fontSize: 12, color: muted)),
                 const SizedBox(height: 12),
                 Flexible(
                   child: SingleChildScrollView(
                     child: SelectableText(message.content,
-                        style: const TextStyle(
-                            fontSize: 15, height: 1.55, color: ink)),
+                        style:
+                            TextStyle(fontSize: 15, height: 1.55, color: ink)),
                   ),
                 ),
               ]),
@@ -401,15 +434,15 @@ class _ChatPageState extends State<ChatPage> {
           // No native share panel (tests/desktop): fall back to copy.
           await Clipboard.setData(ClipboardData(text: message.content));
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('分享不可用，已复制到剪切板')));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('分享不可用，已复制到剪切板')));
           }
         }
     }
   }
 
-  Widget _menuRow(
-          BuildContext sheetContext, IconData icon, String label, String value) =>
+  Widget _menuRow(BuildContext sheetContext, IconData icon, String label,
+          String value) =>
       InkWell(
         onTap: () => Navigator.pop(sheetContext, value),
         child: Padding(
@@ -418,7 +451,7 @@ class _ChatPageState extends State<ChatPage> {
             Icon(icon, size: 20, color: ink),
             const SizedBox(width: 14),
             Text(label,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 15, fontWeight: FontWeight.w500, color: ink)),
           ]),
         ),
@@ -426,15 +459,15 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _addAttachments() async {
     if (_pendingAttachments.length >= maxChatAttachments) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('一次最多添加 6 个附件。')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('一次最多添加 6 个附件。')));
       return;
     }
     final picked = await pickChatAttachments(context);
     if (!mounted || picked.isEmpty) return;
     setState(() {
-      _pendingAttachments.addAll(
-          picked.take(maxChatAttachments - _pendingAttachments.length));
+      _pendingAttachments
+          .addAll(picked.take(maxChatAttachments - _pendingAttachments.length));
     });
   }
 
@@ -452,79 +485,129 @@ class _ChatPageState extends State<ChatPage> {
         m.id: TextEditingController(
             text: conversation.memberRoleDefinitions[m.id] ?? '')
     };
+    String? hostMemberId = conversation.hostMemberId;
+    var hostSummaryEnabled = conversation.hostSummaryEnabled;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Container(
-          padding: EdgeInsets.fromLTRB(20, 14, 20,
-              MediaQuery.viewInsetsOf(sheetContext).bottom + 24),
-          decoration: const BoxDecoration(
-              color: canvas,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-          child: SingleChildScrollView(
-            child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('群设置 · 角色',
-                      style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: ink)),
-                  const SizedBox(height: 6),
-                  const Text('角色名与角色定义只在本群生效；定义留空用成员默认角色定义，不影响单聊。',
-                      style: TextStyle(fontSize: 12, color: muted)),
-                  const SizedBox(height: 16),
-                  ...roster.map((member) => Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              TextField(
-                                controller: controllers[member.id],
-                                keyboardType: TextInputType.text,
-                                decoration: appInputDecoration(
-                                    '${member.displayName}（${member.modelId}）的角色名，如：主持人'),
-                              ),
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: definitionControllers[member.id],
-                                keyboardType: TextInputType.multiline,
-                                minLines: 2,
-                                maxLines: 4,
-                                decoration: appInputDecoration(
-                                    '角色定义（一段话人设/职责，留空用成员默认）'),
-                              ),
-                            ]),
-                      )),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                      width: double.infinity,
-                      height: buttonHeight,
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(sheetContext, true),
-                        style: FilledButton.styleFrom(
-                            backgroundColor: ink,
-                            shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(buttonRadius))),
-                        child: const Text('保存角色'),
-                      )),
-                ]),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          top: false,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(
+                20, 14, 20, MediaQuery.viewInsetsOf(sheetContext).bottom + 24),
+            decoration: BoxDecoration(
+                color: canvas,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+            child: SingleChildScrollView(
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('群设置 · 角色',
+                        style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: ink)),
+                    const SizedBox(height: 6),
+                    Text('角色名与角色定义只在本群生效；定义留空用成员默认角色定义，不影响单聊。',
+                        style: TextStyle(fontSize: 12, color: muted)),
+                    const SizedBox(height: 16),
+                    ...roster.map((member) => Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextField(
+                                  controller: controllers[member.id],
+                                  keyboardType: TextInputType.text,
+                                  decoration: appInputDecoration(
+                                      '${member.displayName}（${member.modelId}）的角色名，如：主持人'),
+                                ),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    onPressed: () async {
+                                      final role = await showRolePresetPicker(
+                                          sheetContext);
+                                      if (role != null) {
+                                        controllers[member.id]!.text =
+                                            role.name;
+                                        definitionControllers[member.id]!.text =
+                                            role.definition;
+                                      }
+                                    },
+                                    icon: const Icon(CupertinoIcons.book,
+                                        size: 15),
+                                    label: const Text('从角色预置库选'),
+                                  ),
+                                ),
+                                TextField(
+                                  controller: definitionControllers[member.id],
+                                  keyboardType: TextInputType.multiline,
+                                  minLines: 2,
+                                  maxLines: 4,
+                                  decoration: appInputDecoration(
+                                      '角色定义（一段话人设/职责，留空用成员默认）'),
+                                ),
+                              ]),
+                        )),
+                    const FieldLabel('主持人'),
+                    DropdownButtonFormField<String?>(
+                      initialValue: hostMemberId,
+                      decoration: appInputDecoration('选择主持人（可不设）'),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                            value: null, child: Text('不设主持人')),
+                        ...roster
+                            .where((m) => m.enabled || m.id == hostMemberId)
+                            .map((m) => DropdownMenuItem<String?>(
+                                value: m.id,
+                                child: Text(
+                                    '${conversationDisplayName(conversation, m)}（${m.modelId}）${m.enabled ? '' : ' · 已禁用'}'))),
+                      ],
+                      onChanged: (v) => setSheetState(() => hostMemberId = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('每轮讨论后自动主持总结',
+                          style: TextStyle(fontSize: 13, color: ink)),
+                      subtitle: Text('总结以主持人身份署名，原始回复保留',
+                          style: TextStyle(fontSize: 11, color: muted)),
+                      value: hostSummaryEnabled,
+                      onChanged: hostMemberId == null
+                          ? null
+                          : (v) => setSheetState(() => hostSummaryEnabled = v),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                        width: double.infinity,
+                        height: buttonHeight,
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(sheetContext, true),
+                          style: FilledButton.styleFrom(
+                              backgroundColor: ink,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(buttonRadius))),
+                          child: const Text('保存角色'),
+                        )),
+                  ]),
+            ),
           ),
         ),
       ),
     );
     if (saved != true || !mounted) return;
-    await _conversations.updateGroupRoles(
-        conversation.id,
-        {for (final e in controllers.entries) e.key: e.value.text},
-        definitions: {
-          for (final e in definitionControllers.entries) e.key: e.value.text
-        });
+    await _conversations.updateGroupRoles(conversation.id, {
+      for (final e in controllers.entries) e.key: e.value.text
+    }, definitions: {
+      for (final e in definitionControllers.entries) e.key: e.value.text
+    });
+    await _conversations.updateHostSettings(conversation.id,
+        hostMemberId: hostMemberId,
+        hostSummaryEnabled: hostMemberId != null && hostSummaryEnabled);
     // Reload through sync so history sender names follow the roles.
     await _load();
   }
@@ -552,7 +635,7 @@ class _ChatPageState extends State<ChatPage> {
         top: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
               color: canvas,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
           child: Column(
@@ -564,14 +647,14 @@ class _ChatPageState extends State<ChatPage> {
                         width: 42,
                         height: 4,
                         decoration: BoxDecoration(
-                            color: const Color(0xFFD7DDE7),
+                            color: line,
                             borderRadius: BorderRadius.circular(4)))),
                 const SizedBox(height: 20),
-                const Text('选择主持人',
+                Text('选择主持人',
                     style: TextStyle(
                         fontSize: 20, fontWeight: FontWeight.w700, color: ink)),
                 const SizedBox(height: 6),
-                const Text('主持人汇总共识、分歧、结论与下一步；成员原始回复保留不动。',
+                Text('主持人汇总共识、分歧、结论与下一步；成员原始回复保留不动。',
                     style: TextStyle(fontSize: 12, color: muted)),
                 const SizedBox(height: 16),
                 ...roster.map((member) => Padding(
@@ -585,13 +668,12 @@ class _ChatPageState extends State<ChatPage> {
                               size: 36),
                           title: Text(
                               conversationDisplayName(_conversation!, member),
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   color: ink)),
                           subtitle: Text(member.modelId,
-                              style:
-                                  const TextStyle(fontSize: 11, color: muted)),
+                              style: TextStyle(fontSize: 11, color: muted)),
                           onTap: () => Navigator.pop(sheetContext, member),
                         ),
                       ),
@@ -611,7 +693,19 @@ class _ChatPageState extends State<ChatPage> {
     _scrollToBottom();
     try {
       final summary = await _reply(
-          host, buildHostSummaryPrompt(conversation: conversation, host: host));
+          host, buildHostSummaryPrompt(conversation: conversation, host: host),
+          onDelta: (delta) {
+        if (!mounted) return;
+        setState(() =>
+            _streamingText[host.id] = (_streamingText[host.id] ?? '') + delta);
+        _scrollToBottom();
+      }, onFallback: (reason) {
+        if (!mounted) return;
+        setState(() {
+          _streamingText.remove(host.id);
+          _streamNotice[host.id] = '流式不可用（$reason），已切换非流式等待…';
+        });
+      });
       await _append(_message(
         senderId: host.id,
         senderName: conversationDisplayName(_conversation!, host),
@@ -628,12 +722,72 @@ class _ChatPageState extends State<ChatPage> {
         isHostSummary: true,
       ));
     } finally {
-      if (mounted) setState(() => _pendingIds.remove(host.id));
+      if (mounted) {
+        setState(() {
+          _pendingIds.remove(host.id);
+          _streamingText.remove(host.id);
+          _streamNotice.remove(host.id);
+        });
+      }
     }
   }
 
+  Future<void> _clearMessages() async {
+    final conversation = _conversation;
+    if (conversation == null || _busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除「${conversation.title}」的聊天记录？'),
+        content: Text(conversation.isGroup
+            ? '只删除全部消息，群聊与成员保留。此操作不可恢复。'
+            : '只删除全部消息，成员与单聊保留。此操作不可恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('删除记录')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final updated = await _conversations.clearMessages(conversation.id);
+    if (mounted && updated != null) {
+      setState(() => _conversation = updated);
+    }
+  }
+
+  Future<void> _dissolve() async {
+    final conversation = _conversation;
+    if (conversation == null || _busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(conversation.isGroup
+            ? '解散群聊「${conversation.title}」？'
+            : '删除「${conversation.title}」？'),
+        content: Text(conversation.isGroup
+            ? '解散后群聊及全部历史记录将被删除，成员本身不受影响；这是最后一个群也可以解散。此操作不可恢复。'
+            : '单聊历史记录将被删除，成员本身不受影响。此操作不可恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(conversation.isGroup ? '解散' : '删除')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _conversations.deleteConversation(conversation.id);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _pickMention() async {
-    final roster = _roster;
+    final roster = _roster.where((m) => m.enabled).toList();
     if (roster.isEmpty) return;
     final member = await showModalBottomSheet<ModelMemberConfig>(
       context: context,
@@ -642,18 +796,18 @@ class _ChatPageState extends State<ChatPage> {
         top: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
               color: canvas,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('@ 指定成员回复',
+                Text('@ 指定成员回复',
                     style: TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
                 const SizedBox(height: 6),
-                const Text('只被 @ 的成员会回复；不 @ 则全员并行回复。',
+                Text('只被 @ 的成员会回复；不 @ 则全员并行回复。',
                     style: TextStyle(fontSize: 12, color: muted)),
                 const SizedBox(height: 14),
                 ...roster.map((m) => ListTile(
@@ -662,12 +816,12 @@ class _ChatPageState extends State<ChatPage> {
                           name: conversationDisplayName(_conversation!, m),
                           size: 34),
                       title: Text(conversationDisplayName(_conversation!, m),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: ink)),
                       subtitle: Text(m.modelId,
-                          style: const TextStyle(fontSize: 11, color: muted)),
+                          style: TextStyle(fontSize: 11, color: muted)),
                       onTap: () => Navigator.pop(sheetContext, m),
                     )),
               ]),
@@ -675,8 +829,7 @@ class _ChatPageState extends State<ChatPage> {
       ),
     );
     if (member == null || !mounted) return;
-    final insertion =
-        '@${conversationDisplayName(_conversation!, member)} ';
+    final insertion = '@${conversationDisplayName(_conversation!, member)} ';
     final text = _input.text;
     final selection = _input.selection;
     final start = selection.start < 0 ? text.length : selection.start;
@@ -701,44 +854,69 @@ class _ChatPageState extends State<ChatPage> {
                 : '${roster.length} 位成员 · ${roster.map((m) => conversationDisplayName(conversation, m)).join('、')}'
             : roster.isEmpty
                 ? '成员已删除'
-                : '${roster.single.modelId} · ${roster.single.apiProfileName}';
-    final canSend = conversation != null && roster.isNotEmpty;
+                : '${roster.single.enabled ? '' : '已禁用 · '}${roster.single.modelId} · ${roster.single.apiProfileName}';
+    final canSend = conversation != null && roster.any((m) => m.enabled);
 
     return Scaffold(
       backgroundColor: _chatBackground,
       appBar: AppBar(
+        toolbarHeight: conversation?.isGroup == true ? 56 : 72,
         backgroundColor: _chatBackground,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        shape: const Border(bottom: BorderSide(color: Color(0xFFF0F1F4))),
+        shape: Border(bottom: BorderSide(color: line)),
         foregroundColor: ink,
         elevation: 0,
+        centerTitle: conversation?.isGroup != true,
         titleSpacing: 0,
-        title: Row(children: [
-          if (conversation != null)
-            MemberAvatar(
-              name: title,
-              size: 36,
-              busy: _busy,
-              available: roster.isNotEmpty,
-            ),
-          const SizedBox(width: 10),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
-              if (subtitle.isNotEmpty)
-                Text(subtitle,
+        title: conversation?.isGroup == true
+            ? Row(children: [
+                if (conversation != null)
+                  MemberAvatar(
+                    name: title,
+                    size: 36,
+                    busy: _busy,
+                    available: roster.isNotEmpty,
+                  ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: ink)),
+                        if (subtitle.isNotEmpty)
+                          Text(subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: muted)),
+                      ]),
+                ),
+              ])
+            : Column(mainAxisSize: MainAxisSize.min, children: [
+                if (conversation != null)
+                  MemberAvatar(
+                    name: title,
+                    size: 30,
+                    busy: _busy,
+                    available: roster.isNotEmpty,
+                  ),
+                Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: muted)),
-            ]),
-          ),
-        ]),
+                    style: TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+                if (subtitle.isNotEmpty)
+                  Text(subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, color: muted)),
+              ]),
         actions: [
           if (conversation?.isGroup == true)
             IconButton(
@@ -755,11 +933,24 @@ class _ChatPageState extends State<ChatPage> {
                 tooltip: '主持人总结',
                 onPressed: _busy ? null : _pickHost,
                 style: IconButton.styleFrom(
-                    backgroundColor: _inputFill,
-                    shape: const CircleBorder()),
+                    backgroundColor: _inputFill, shape: const CircleBorder()),
                 icon: const Icon(CupertinoIcons.doc_text, size: 19),
               ),
             ),
+          PopupMenuButton<String>(
+            tooltip: '会话操作',
+            icon: Icon(CupertinoIcons.ellipsis_circle, size: 20, color: ink),
+            onSelected: (value) {
+              if (value == 'clear') _clearMessages();
+              if (value == 'dissolve') _dissolve();
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'clear', child: Text('删除聊天记录')),
+              PopupMenuItem(
+                  value: 'dissolve',
+                  child: Text(conversation?.isGroup == true ? '解散群聊' : '删除单聊')),
+            ],
+          ),
           const SizedBox(width: 4),
         ],
       ),
@@ -789,11 +980,9 @@ class _ChatPageState extends State<ChatPage> {
           padding: const EdgeInsets.symmetric(horizontal: 40),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(
-              conversation.isGroup
-                  ? '开始群聊讨论'
-                  : '开始和 ${conversation.title} 对话',
+              conversation.isGroup ? '开始群聊讨论' : '开始和 ${conversation.title} 对话',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: muted),
+              style: TextStyle(fontSize: 13, color: muted),
             ),
             const SizedBox(height: 6),
             Text(
@@ -814,7 +1003,11 @@ class _ChatPageState extends State<ChatPage> {
       itemBuilder: (context, index) {
         if (index >= conversation.messages.length) {
           final member = pending[index - conversation.messages.length];
-          return _TypingBubble(member: member);
+          return _TypingBubble(
+              member: member,
+              streamingText: _streamingText[member.id],
+              notice: _streamNotice[member.id],
+              showSender: conversation.isGroup);
         }
         final message = conversation.messages[index];
         return _MessageBubble(
@@ -840,8 +1033,7 @@ class _ChatPageState extends State<ChatPage> {
             decoration: BoxDecoration(
               color: _inputFill,
               borderRadius: BorderRadius.circular(14),
-              border: const Border(
-                  left: BorderSide(color: blue, width: 3)),
+              border: const Border(left: BorderSide(color: blue, width: 3)),
             ),
             child: Row(children: [
               Expanded(
@@ -860,15 +1052,14 @@ class _ChatPageState extends State<ChatPage> {
                       Text(_pendingQuote!.content,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 13, color: muted)),
+                          style: TextStyle(fontSize: 13, color: muted)),
                     ]),
               ),
               IconButton(
                 tooltip: '取消引用',
                 visualDensity: VisualDensity.compact,
                 onPressed: () => setState(() => _pendingQuote = null),
-                icon: const Icon(CupertinoIcons.xmark_circle_fill,
+                icon: Icon(CupertinoIcons.xmark_circle_fill,
                     size: 18, color: muted),
               ),
             ]),
@@ -880,87 +1071,86 @@ class _ChatPageState extends State<ChatPage> {
                 setState(() => _pendingAttachments.removeAt(index)),
           ),
         Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: const Color(0xFFE7EAF0)),
-            boxShadow: const [
-              BoxShadow(
-                  color: Color(0x0D17243A),
-                  blurRadius: 16,
-                  offset: Offset(0, 4)),
-            ],
-          ),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 6, bottom: 4),
-              child: IconButton(
-                tooltip: '添加附件',
-                onPressed: canSend ? _addAttachments : null,
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(CupertinoIcons.plus, size: 22, color: muted),
-              ),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          child: Container(
+            decoration: BoxDecoration(
+              color: surfaceColor,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: line),
+              boxShadow: const [
+                BoxShadow(
+                    color: Color(0x0D17243A),
+                    blurRadius: 16,
+                    offset: Offset(0, 4)),
+              ],
             ),
-            if (conversation.isGroup)
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Padding(
-                padding: const EdgeInsets.only(bottom: 4),
+                padding: const EdgeInsets.only(left: 6, bottom: 4),
                 child: IconButton(
-                  tooltip: '@ 指定成员',
-                  onPressed: canSend ? _pickMention : null,
+                  tooltip: '添加附件',
+                  onPressed: canSend ? _addAttachments : null,
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(CupertinoIcons.at, size: 20, color: muted),
+                  icon: Icon(CupertinoIcons.plus, size: 22, color: muted),
                 ),
               ),
-            Expanded(
-              child: TextField(
-                controller: _input,
-                enabled: canSend,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                minLines: 1,
-                maxLines: 5,
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(fontSize: 15, height: 1.4, color: ink),
-                decoration: InputDecoration(
-                  hintText: !canSend
-                      ? '成员已删除，无法发送'
-                      : conversation.isGroup
-                          ? '发消息，@成员 指定回复'
-                          : '发消息给 ${conversation.title}',
-                  hintStyle:
-                      const TextStyle(fontSize: 14, color: Color(0xFFA7B0BE)),
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.fromLTRB(
-                      2, 13, 6, 13),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 5, bottom: 5),
-              child: GestureDetector(
-                onTap: sendEnabled ? _send : null,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: sendEnabled ? blue : const Color(0xFFD8DEE8),
-                    shape: BoxShape.circle,
+              if (conversation.isGroup)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: IconButton(
+                    tooltip: '@ 指定成员',
+                    onPressed: canSend ? _pickMention : null,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(CupertinoIcons.at, size: 20, color: muted),
                   ),
-                  child: _busy
-                      ? const Padding(
-                          padding: EdgeInsets.all(11),
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
-                      : const Icon(CupertinoIcons.arrow_up,
-                          size: 18, color: Colors.white),
+                ),
+              Expanded(
+                child: TextField(
+                  controller: _input,
+                  enabled: canSend,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  minLines: 1,
+                  maxLines: 5,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(fontSize: 15, height: 1.4, color: ink),
+                  decoration: InputDecoration(
+                    hintText: !canSend
+                        ? '成员已删除，无法发送'
+                        : conversation.isGroup
+                            ? '发消息，@成员 指定回复'
+                            : '发消息给 ${conversation.title}',
+                    hintStyle:
+                        const TextStyle(fontSize: 14, color: Color(0xFFA7B0BE)),
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.fromLTRB(2, 13, 6, 13),
+                  ),
                 ),
               ),
-            ),
-          ]),
-        ),
+              Padding(
+                padding: const EdgeInsets.only(right: 5, bottom: 5),
+                child: GestureDetector(
+                  onTap: sendEnabled ? _send : null,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: sendEnabled ? blue : const Color(0xFFD8DEE8),
+                      shape: BoxShape.circle,
+                    ),
+                    child: _busy
+                        ? const Padding(
+                            padding: EdgeInsets.all(11),
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : const Icon(CupertinoIcons.arrow_up,
+                            size: 18, color: Colors.white),
+                  ),
+                ),
+              ),
+            ]),
+          ),
         ),
       ]),
     );
@@ -986,27 +1176,28 @@ class _MessageBubble extends StatelessWidget {
             child: GestureDetector(
               onLongPress: onLongPress,
               child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              decoration: BoxDecoration(
-                color: _ownBubble,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (message.hasQuote) _QuoteBlock(message: message),
-                    if (message.attachments.isNotEmpty)
-                      AttachmentViews(attachments: message.attachments),
-                    if (message.content.trim().isNotEmpty) ...[
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                decoration: BoxDecoration(
+                  color: _ownBubble,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (message.hasQuote) _QuoteBlock(message: message),
                       if (message.attachments.isNotEmpty)
-                        const SizedBox(height: 8),
-                      // Plain Text: CopyableText's own long-press would
-                      // win the gesture arena over the bubble menu.
-                      Text(message.content,
-                          style: const TextStyle(
-                              fontSize: 15, height: 1.5, color: ink)),
-                    ],
-                  ]),
+                        AttachmentViews(attachments: message.attachments),
+                      if (message.content.trim().isNotEmpty) ...[
+                        if (message.attachments.isNotEmpty)
+                          const SizedBox(height: 8),
+                        // Plain Text: CopyableText's own long-press would
+                        // win the gesture arena over the bubble menu.
+                        Text(message.content,
+                            style: TextStyle(
+                                fontSize: 15, height: 1.5, color: ink)),
+                      ],
+                    ]),
               ),
             ),
           ),
@@ -1065,7 +1256,7 @@ class _MessageBubble extends StatelessWidget {
               ),
             ),
             if (message.isError)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(left: 6, top: 5),
                 child: Text('长按可复制或引用',
                     style: TextStyle(fontSize: 10, color: muted)),
@@ -1108,136 +1299,86 @@ class _QuoteBlock extends StatelessWidget {
           decoration: BoxDecoration(
             color: const Color(0x14000000),
             borderRadius: BorderRadius.circular(10),
-            border:
-                const Border(left: BorderSide(color: blue, width: 3)),
+            border: const Border(left: BorderSide(color: blue, width: 3)),
           ),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(message.quotedSenderName ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: blue)),
-                const SizedBox(height: 2),
-                Text(message.quotedContent ?? '',
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, color: muted)),
-              ]),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(message.quotedSenderName ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w600, color: blue)),
+            const SizedBox(height: 2),
+            Text(message.quotedContent ?? '',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: muted)),
+          ]),
         ),
       ),
     );
   }
 }
 
-/// Lightweight Markdown for long member replies: headings, bold, inline
-/// code, fenced code blocks and lists. Plain text renders as a single
-/// [CopyableText]; formatted text keeps long-press-to-copy on the whole
-/// raw message.
+/// Full Markdown rendering (flutter_markdown): headings, tables, code
+/// blocks, quotes, links, lists. Not selectable so the bubble long-press
+/// menu (回复/复制/选择/分享) keeps the gesture.
 class _MarkdownText extends StatelessWidget {
   const _MarkdownText(this.text, {required this.style});
   final String text;
   final TextStyle style;
 
-  static final _marker = RegExp(r'(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|```|>)|\*\*|`');
-
   @override
   Widget build(BuildContext context) {
-    if (!_marker.hasMatch(text)) return Text(text, style: style);
-    final blocks = <Widget>[];
-    final lines = text.split('\n');
-    var i = 0;
-    while (i < lines.length) {
-      final line = lines[i];
-      if (line.trim().startsWith('```')) {
-        final code = <String>[];
-        i++;
-        while (i < lines.length && !lines[i].trim().startsWith('```')) {
-          code.add(lines[i]);
-          i++;
-        }
-        i++;
-        blocks.add(Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-              color: const Color(0xFF232B3A),
-              borderRadius: BorderRadius.circular(14)),
-          child: Text(code.join('\n'),
-              style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: Color(0xFFE8EDF5),
-                  fontFamily: 'monospace')),
-        ));
-        continue;
-      }
-      if (line.trim().isEmpty) {
-        i++;
-        continue;
-      }
-      final heading = RegExp(r'^(#{1,6})\s+(.*)$').firstMatch(line.trim());
-      final bullet = RegExp(r'^[-*+]\s+(.*)$').firstMatch(line.trim());
-      final numbered = RegExp(r'^(\d+)[.)]\s+(.*)$').firstMatch(line.trim());
-      if (heading != null) {
-        blocks.add(Text.rich(_inline(heading.group(2)!),
-            style: style.copyWith(
-                fontSize: heading.group(1)!.length <= 2 ? 17 : 15.5,
-                fontWeight: FontWeight.w700)));
-      } else if (bullet != null || numbered != null) {
-        blocks.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(bullet != null ? '•  ' : '${numbered!.group(1)}.  ',
-              style: style),
-          Expanded(child: Text.rich(_inline((bullet ?? numbered)!.group(bullet != null ? 1 : 2)!), style: style)),
-        ]));
-      } else {
-        blocks.add(Text.rich(_inline(line.trim()), style: style));
-      }
-      i++;
-    }
-    // No own long-press here: the bubble's menu (copy + quote) owns it.
-    return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-        for (var b = 0; b < blocks.length; b++) ...[
-          if (b > 0) const SizedBox(height: 8),
-          blocks[b],
-        ],
-      ]);
-  }
-
-  TextSpan _inline(String source) {
-    final spans = <TextSpan>[];
-    final pattern = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
-    var last = 0;
-    for (final match in pattern.allMatches(source)) {
-      if (match.start > last) {
-        spans.add(TextSpan(text: source.substring(last, match.start)));
-      }
-      if (match.group(1) != null) {
-        spans.add(TextSpan(
-            text: match.group(1),
-            style: const TextStyle(fontWeight: FontWeight.w700)));
-      } else {
-        spans.add(TextSpan(
-            text: match.group(2),
-            style: const TextStyle(
-                fontFamily: 'monospace',
-                backgroundColor: Color(0xFFE2E7EF))));
-      }
-      last = match.end;
-    }
-    if (last < source.length) spans.add(TextSpan(text: source.substring(last)));
-    return TextSpan(children: spans);
+    final base = MarkdownStyleSheet.fromTheme(Theme.of(context));
+    return MarkdownBody(
+      data: text,
+      selectable: false,
+      styleSheet: base.copyWith(
+        p: style,
+        h1: style.copyWith(fontSize: 19, fontWeight: FontWeight.w700),
+        h2: style.copyWith(fontSize: 17, fontWeight: FontWeight.w700),
+        h3: style.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
+        h4: style.copyWith(fontWeight: FontWeight.w700),
+        h5: style.copyWith(fontWeight: FontWeight.w700),
+        h6: style.copyWith(fontWeight: FontWeight.w700),
+        strong: style.copyWith(fontWeight: FontWeight.w700),
+        em: style.copyWith(fontStyle: FontStyle.italic),
+        code: style.copyWith(
+            fontFamily: 'monospace', fontSize: 13, backgroundColor: quietTint),
+        codeblockDecoration: BoxDecoration(
+          color: isDarkMode ? const Color(0xFF141A26) : const Color(0xFF232B3A),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        codeblockPadding: const EdgeInsets.all(12),
+        blockquote: style.copyWith(color: muted),
+        blockquoteDecoration: BoxDecoration(
+          border: Border(left: BorderSide(color: blue, width: 3)),
+        ),
+        blockquotePadding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+        a: style.copyWith(color: blue),
+        listBullet: style,
+        tableHead: style.copyWith(fontWeight: FontWeight.w700),
+        tableBody: style,
+        tableBorder: TableBorder.all(color: line),
+        horizontalRuleDecoration: BoxDecoration(
+          border: Border(top: BorderSide(color: line)),
+        ),
+      ),
+    );
   }
 }
 
 class _TypingBubble extends StatefulWidget {
-  const _TypingBubble({required this.member});
+  const _TypingBubble(
+      {required this.member,
+      this.streamingText,
+      this.notice,
+      this.showSender = false});
   final ModelMemberConfig member;
+  final String? streamingText;
+  final String? notice;
+  final bool showSender;
   @override
   State<_TypingBubble> createState() => _TypingBubbleState();
 }
@@ -1255,40 +1396,77 @@ class _TypingBubbleState extends State<_TypingBubble>
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final text = widget.streamingText;
+    if (text != null && text.isNotEmpty || widget.notice != null) {
+      return Padding(
         padding: const EdgeInsets.only(bottom: 16),
         child: Row(children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: _memberBubble,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(3, (index) {
-                    final phase = (_controller.value * 3 - index) % 3;
-                    final lift = phase < 1 ? phase : (phase < 2 ? 2 - phase : 0.0);
-                    return Padding(
-                      padding: EdgeInsets.only(left: index == 0 ? 0 : 5),
-                      child: Opacity(
-                        opacity: .35 + .65 * lift,
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                              color: muted, shape: BoxShape.circle),
-                        ),
-                      ),
-                    );
-                  })),
-            ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * .82),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (widget.showSender)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6, bottom: 5),
+                  child: Text(widget.member.displayName,
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: muted)),
+                ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                decoration: BoxDecoration(
+                  color: _memberBubble,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(widget.notice ?? text!,
+                    style: TextStyle(fontSize: 15, height: 1.55, color: ink)),
+              ),
+            ]),
           ),
-          const SizedBox(width: 10),
-          Text('${widget.member.displayName} 正在回复',
-              style: const TextStyle(fontSize: 11, color: muted)),
         ]),
       );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: _memberBubble,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(3, (index) {
+                  final phase = (_controller.value * 3 - index) % 3;
+                  final lift =
+                      phase < 1 ? phase : (phase < 2 ? 2 - phase : 0.0);
+                  return Padding(
+                    padding: EdgeInsets.only(left: index == 0 ? 0 : 5),
+                    child: Opacity(
+                      opacity: .35 + .65 * lift,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration:
+                            BoxDecoration(color: muted, shape: BoxShape.circle),
+                      ),
+                    ),
+                  );
+                })),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text('${widget.member.displayName} 正在回复',
+            style: TextStyle(fontSize: 11, color: muted)),
+      ]),
+    );
+  }
 }

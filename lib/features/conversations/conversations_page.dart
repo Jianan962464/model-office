@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/conversation_repository.dart';
 import '../../data/model_member_repository.dart';
 import 'chat_page.dart';
+import '../settings/settings_page.dart' show showRolePresetPicker;
 
 enum _Filter { all, single, group }
 
@@ -132,8 +133,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
 
   Future<void> _pickSingleMember() async {
     if (_members.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请先在「设置 → 成员管理」添加模型成员。')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先在「设置 → 成员管理」添加模型成员。')));
       return;
     }
     final member = await showModalBottomSheet<ModelMemberConfig>(
@@ -143,11 +144,11 @@ class _ConversationsPageState extends State<ConversationsPage> {
         top: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
               color: canvas,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
               child: Text('开始单聊',
                   style: TextStyle(
@@ -158,12 +159,12 @@ class _ConversationsPageState extends State<ConversationsPage> {
                   contentPadding: EdgeInsets.zero,
                   leading: MemberAvatar(name: m.displayName, size: 38),
                   title: Text(m.displayName,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: ink)),
-                  subtitle: Text(m.modelId,
-                      style: const TextStyle(fontSize: 11, color: muted)),
+                  subtitle: Text(m.enabled ? m.modelId : '已禁用 · ${m.modelId}',
+                      style: TextStyle(fontSize: 11, color: muted)),
                   onTap: () => Navigator.pop(sheetContext, m),
                 )),
           ]),
@@ -174,7 +175,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
   }
 
   Future<void> _createGroup() async {
-    if (_members.length < 2) {
+    final enabledMembers = _members.where((m) => m.enabled).toList();
+    if (enabledMembers.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('建群至少需要 2 位成员，请先在「设置 → 成员管理」添加成员。')));
       return;
@@ -183,7 +185,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _GroupComposer(members: _members),
+      builder: (_) => _GroupComposer(members: enabledMembers),
     );
     if (draft == null || !mounted) return;
     final conversation = await _conversations.createGroup(
@@ -195,13 +197,78 @@ class _ConversationsPageState extends State<ConversationsPage> {
     await _openChat(conversation.id);
   }
 
+  Future<void> _conversationMenu(Conversation conversation) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+              color: surfaceColor, borderRadius: BorderRadius.circular(24)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: Icon(CupertinoIcons.trash, color: ink),
+              title: Text('删除聊天记录', style: TextStyle(fontSize: 15, color: ink)),
+              subtitle: Text(
+                  conversation.isGroup ? '保留群聊与成员，只清消息' : '保留成员，只清消息',
+                  style: TextStyle(fontSize: 11, color: muted)),
+              onTap: () => Navigator.pop(sheetContext, 'clear'),
+            ),
+            ListTile(
+              leading: const Icon(CupertinoIcons.xmark_circle,
+                  color: Color(0xFFD9534F)),
+              title: Text(conversation.isGroup ? '解散群聊' : '删除单聊',
+                  style:
+                      const TextStyle(fontSize: 15, color: Color(0xFFD9534F))),
+              onTap: () => Navigator.pop(sheetContext, 'delete'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'clear') {
+      await _clearMessages(conversation);
+    } else {
+      await _deleteConversation(conversation);
+    }
+  }
+
+  Future<void> _clearMessages(Conversation conversation) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('删除「${conversation.title}」的聊天记录？'),
+        content: Text(conversation.isGroup
+            ? '只删除全部消息，群聊与成员保留。此操作不可恢复。'
+            : '只删除全部消息，成员与单聊保留。此操作不可恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('删除记录')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _conversations.clearMessages(conversation.id);
+    await _load();
+  }
+
   Future<void> _deleteConversation(Conversation conversation) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('删除「${conversation.title}」？'),
+        title: Text(conversation.isGroup
+            ? '解散群聊「${conversation.title}」？'
+            : '删除「${conversation.title}」？'),
         content: Text(conversation.isGroup
-            ? '群聊及全部历史记录将被删除，成员本身不受影响。此操作不可恢复。'
+            ? '解散后群聊及全部历史记录将被删除，成员本身不受影响；这是最后一个群也可以解散，之后可重新建群。此操作不可恢复。'
             : '单聊历史记录将被删除，成员本身不受影响；之后可重新开始单聊。此操作不可恢复。'),
         actions: [
           TextButton(
@@ -209,7 +276,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
               child: const Text('取消')),
           FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('删除')),
+              child: Text(conversation.isGroup ? '解散' : '删除')),
         ],
       ),
     );
@@ -235,8 +302,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
               title: '会话',
               action: PopupMenuButton<String>(
                 tooltip: '新建会话',
-                icon: const Icon(CupertinoIcons.plus_circle_fill,
-                    color: ink, size: 26),
+                icon:
+                    Icon(CupertinoIcons.plus_circle_fill, color: ink, size: 26),
                 onSelected: (value) {
                   if (value == 'group') _createGroup();
                   if (value == 'single') _pickSingleMember();
@@ -257,21 +324,20 @@ class _ConversationsPageState extends State<ConversationsPage> {
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF1F4),
+                color: quietTint,
                 borderRadius: BorderRadius.circular(pillRadius),
               ),
               child: Row(children: [
-                const Icon(CupertinoIcons.search, size: 17, color: muted),
+                Icon(CupertinoIcons.search, size: 17, color: muted),
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
                     controller: _search,
                     keyboardType: TextInputType.text,
                     textAlignVertical: TextAlignVertical.center,
-                    style: const TextStyle(
-                        fontSize: 14, height: 1, color: ink),
+                    style: TextStyle(fontSize: 14, height: 1, color: ink),
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       hintText: '搜索成员或会话内容',
                       border: InputBorder.none,
                       isDense: true,
@@ -287,7 +353,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                       _search.clear();
                       setState(() {});
                     },
-                    icon: const Icon(CupertinoIcons.xmark_circle_fill,
+                    icon: Icon(CupertinoIcons.xmark_circle_fill,
                         size: 16, color: muted),
                   ),
               ]),
@@ -366,7 +432,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
                         conversation: conversation,
                         memberNames: _memberNames(conversation),
                         onTap: () => _openChat(conversation.id),
-                        onLongPress: () => _deleteConversation(conversation),
+                        onLongPress: () => _conversationMenu(conversation),
                       ),
                     )),
                 if (starters.isNotEmpty) ...[
@@ -374,23 +440,23 @@ class _ConversationsPageState extends State<ConversationsPage> {
                   ...starters.map((member) => Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: ListTile(
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 4),
-                            leading: MemberAvatar(name: member.displayName, size: 46),
-                            title: Text(member.displayName,
-                                style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: ink)),
-                            subtitle: Text(
-                                '${member.modelId} · ${member.apiProfileName}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 11, color: muted)),
-                            trailing: const Icon(CupertinoIcons.chat_bubble_2,
-                                size: 18, color: blue),
-                            onTap: () => _openSingle(member),
+                          contentPadding:
+                              const EdgeInsets.symmetric(horizontal: 4),
+                          leading:
+                              MemberAvatar(name: member.displayName, size: 46),
+                          title: Text(member.displayName,
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: ink)),
+                          subtitle: Text(
+                              '${member.modelId} · ${member.apiProfileName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: muted)),
+                          trailing: const Icon(CupertinoIcons.chat_bubble_2,
+                              size: 18, color: blue),
+                          onTap: () => _openSingle(member),
                         ),
                       )),
                 ],
@@ -432,11 +498,10 @@ class _ConversationRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(controlRadius),
-        highlightColor: const Color(0xFFEFF1F4),
+        highlightColor: quietTint,
         child: Container(
-          decoration: const BoxDecoration(
-            border: Border(
-                bottom: BorderSide(color: line, width: .6)),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: line, width: .6)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -444,11 +509,11 @@ class _ConversationRow extends StatelessWidget {
                 ? Container(
                     width: 46,
                     height: 46,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: quietTint,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(CupertinoIcons.person_2_fill,
+                    child: Icon(CupertinoIcons.person_2_fill,
                         size: 19, color: ink),
                   )
                 : MemberAvatar(
@@ -465,7 +530,7 @@ class _ConversationRow extends StatelessWidget {
                         child: Text(conversation.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
                                 color: ink)),
@@ -473,7 +538,8 @@ class _ConversationRow extends StatelessWidget {
                       const SizedBox(width: 8),
                       Padding(
                         padding: const EdgeInsets.only(top: 3),
-                        child: Text(formatChatTime(conversation.updatedAtMillis),
+                        child: Text(
+                            formatChatTime(conversation.updatedAtMillis),
                             style: const TextStyle(
                                 fontSize: 11, color: Color(0xFFA7B0BE))),
                       ),
@@ -483,7 +549,7 @@ class _ConversationRow extends StatelessWidget {
                       preview,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, color: muted),
+                      style: TextStyle(fontSize: 13, color: muted),
                     ),
                   ]),
             ),
@@ -547,7 +613,7 @@ class _GroupComposerState extends State<_GroupComposer> {
             BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
         padding: EdgeInsets.fromLTRB(
             20, 14, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
             color: canvas,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         child: SingleChildScrollView(
@@ -560,14 +626,14 @@ class _GroupComposerState extends State<_GroupComposer> {
                         width: 42,
                         height: 4,
                         decoration: BoxDecoration(
-                            color: const Color(0xFFD7DDE7),
+                            color: line,
                             borderRadius: BorderRadius.circular(4)))),
                 const SizedBox(height: 22),
-                const Text('新建群聊',
+                Text('新建群聊',
                     style: TextStyle(
                         fontSize: 24, fontWeight: FontWeight.w700, color: ink)),
                 const SizedBox(height: 6),
-                const Text('至少选 2 位成员。群里 @ 成员指定回复，不 @ 全员并行回复。',
+                Text('至少选 2 位成员。群里 @ 成员指定回复，不 @ 全员并行回复。',
                     style: TextStyle(fontSize: 12, color: muted)),
                 const SizedBox(height: 22),
                 const FieldLabel('群名称'),
@@ -592,9 +658,10 @@ class _GroupComposerState extends State<_GroupComposer> {
                               _selected.remove(member.id);
                             }
                           }),
-                          secondary: MemberAvatar(name: member.displayName, size: 34),
+                          secondary:
+                              MemberAvatar(name: member.displayName, size: 34),
                           title: Text(member.displayName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   color: ink)),
@@ -602,8 +669,7 @@ class _GroupComposerState extends State<_GroupComposer> {
                               '${member.modelId} · ${member.apiProfileName}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style:
-                                  const TextStyle(fontSize: 11, color: muted)),
+                              style: TextStyle(fontSize: 11, color: muted)),
                         ),
                       ),
                     )),
@@ -623,7 +689,26 @@ class _GroupComposerState extends State<_GroupComposer> {
                                     decoration: appInputDecoration(
                                         '${member.displayName} 的角色名，如：主持人、审查员'),
                                   ),
-                                  const SizedBox(height: 8),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: () async {
+                                        final role =
+                                            await showRolePresetPicker(context);
+                                        if (role != null && mounted) {
+                                          setState(() {
+                                            _roleController(member.id).text =
+                                                role.name;
+                                            _roleDefinitionController(member.id)
+                                                .text = role.definition;
+                                          });
+                                        }
+                                      },
+                                      icon: const Icon(CupertinoIcons.book,
+                                          size: 15),
+                                      label: const Text('从角色预置库选'),
+                                    ),
+                                  ),
                                   TextField(
                                     controller:
                                         _roleDefinitionController(member.id),

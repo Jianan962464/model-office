@@ -29,6 +29,8 @@ class ChatMemberInvoker {
   Future<String> call({
     required ModelMemberConfig member,
     required List<Map<String, Object?>> messages,
+    void Function(String delta)? onDelta,
+    void Function(String reason)? onFallback,
   }) async {
     final profileList = await _profiles.loadProfiles();
     ApiProfileConfig? profile;
@@ -54,6 +56,19 @@ class ChatMemberInvoker {
         : profile.baseUrl;
 
     try {
+      if (onDelta != null) {
+        try {
+          return await _client.chatCompletionStream(
+            baseUrl: baseUrl,
+            apiKey: apiKey,
+            modelId: member.modelId,
+            messages: messages,
+            onDelta: onDelta,
+          );
+        } on ApiRequestFailure catch (error) {
+          onFallback?.call(error.message);
+        }
+      }
       return await _client.chatCompletion(
         baseUrl: baseUrl,
         apiKey: apiKey,

@@ -65,7 +65,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         capturedPrompt = prompt;
         return '研究结论';
       },
@@ -104,7 +106,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         order.add('start-${assignment.memberId}');
         order.add('end-${assignment.memberId}');
         return assignment.memberName;
@@ -138,7 +142,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         if (assignment.memberId == 'm2') {
           throw Exception('provider unavailable');
         }
@@ -168,7 +174,9 @@ void main() {
               {required assignment,
               required prompt,
               attachments = const [],
-              required cancellationToken}) async =>
+              required cancellationToken,
+              onDelta,
+              onFallback}) async =>
           'unexpected',
     );
 
@@ -188,7 +196,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         invoked = true;
         return '完成';
       },
@@ -230,7 +240,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         if (assignment.memberId == 'm2') throw Exception('down');
         return '原始产出';
       },
@@ -247,7 +259,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         invoked.add(assignment.memberId);
         return '重试产出';
       },
@@ -282,7 +296,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         throw Exception('down-${assignment.memberId}');
       },
     );
@@ -299,7 +315,9 @@ void main() {
           {required assignment,
           required prompt,
           attachments = const [],
-          required cancellationToken}) async {
+          required cancellationToken,
+          onDelta,
+          onFallback}) async {
         invoked.add(assignment.memberId);
         throw Exception('still down');
       },
@@ -312,10 +330,7 @@ void main() {
 
   test('task attachments reach members on dispatch and retry', () async {
     const attachment = ChatAttachment(
-        name: 'data.csv',
-        mime: 'text/csv',
-        isImage: false,
-        textContent: 'a,b');
+        name: 'data.csv', mime: 'text/csv', isImage: false, textContent: 'a,b');
     final withAttachments = TaskDraftRecord(
       id: task().id,
       title: task().title,
@@ -336,7 +351,9 @@ void main() {
         {required assignment,
         required prompt,
         attachments = const [],
-        required cancellationToken}) async {
+        required cancellationToken,
+        onDelta,
+        onFallback}) async {
       seen.add(attachments.length);
       capturedPrompt = prompt;
       if (failFirst) throw Exception('down');

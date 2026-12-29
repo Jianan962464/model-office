@@ -45,7 +45,7 @@ Future<List<ChatAttachment>> pickChatAttachments(BuildContext context) async {
       top: false,
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
             color: canvas,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -54,8 +54,7 @@ Future<List<ChatAttachment>> pickChatAttachments(BuildContext context) async {
                   width: 42,
                   height: 4,
                   decoration: BoxDecoration(
-                      color: const Color(0xFFD7DDE7),
-                      borderRadius: BorderRadius.circular(4)))),
+                      color: line, borderRadius: BorderRadius.circular(4)))),
           const SizedBox(height: 14),
           ListTile(
             leading: const Icon(CupertinoIcons.photo, color: blue),
@@ -158,7 +157,7 @@ class PendingAttachmentsRow extends StatelessWidget {
                 width: attachment.isImage ? 56 : 132,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F3F6),
+                  color: quietTint,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -166,7 +165,7 @@ class PendingAttachmentsRow extends StatelessWidget {
                     ? Image.file(File(attachment.path!),
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) =>
-                            const Icon(CupertinoIcons.photo, color: muted))
+                            Icon(CupertinoIcons.photo, color: muted))
                     : Padding(
                         padding: const EdgeInsets.all(8),
                         child: Row(children: [
@@ -177,8 +176,7 @@ class PendingAttachmentsRow extends StatelessWidget {
                             child: Text(attachment.name,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    fontSize: 11, color: ink)),
+                                style: TextStyle(fontSize: 11, color: ink)),
                           ),
                         ]),
                       ),
@@ -191,8 +189,8 @@ class PendingAttachmentsRow extends StatelessWidget {
                   child: Container(
                     width: 20,
                     height: 20,
-                    decoration: const BoxDecoration(
-                        color: ink, shape: BoxShape.circle),
+                    decoration:
+                        BoxDecoration(color: ink, shape: BoxShape.circle),
                     child: const Icon(CupertinoIcons.xmark,
                         size: 11, color: Colors.white),
                   ),
@@ -265,9 +263,9 @@ class AttachmentViews extends StatelessWidget {
                 errorBuilder: (_, __, ___) => Container(
                   width: 120,
                   height: 80,
-                  color: const Color(0xFFF1F3F6),
+                  color: quietTint,
                   alignment: Alignment.center,
-                  child: const Text('图片已丢失',
+                  child: Text('图片已丢失',
                       style: TextStyle(fontSize: 11, color: muted)),
                 ),
               ),
@@ -276,7 +274,7 @@ class AttachmentViews extends StatelessWidget {
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F3F6),
+              color: quietTint,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -287,7 +285,7 @@ class AttachmentViews extends StatelessWidget {
                 child: Text(attachment.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, color: ink)),
+                    style: TextStyle(fontSize: 13, color: ink)),
               ),
             ]),
           );

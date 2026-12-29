@@ -3,8 +3,7 @@ import '../../data/api_profile_repository.dart';
 import '../../data/model_member_repository.dart';
 import '../../data/conversation_repository.dart' show ChatAttachment;
 import '../../data/task_draft_repository.dart';
-import '../conversations/attachment_picker.dart'
-    show attachmentContentParts;
+import '../conversations/attachment_picker.dart' show attachmentContentParts;
 import 'task_execution_engine.dart';
 
 class TaskMemberInvocationFailure implements Exception {
@@ -31,6 +30,8 @@ class TaskMemberApiInvoker {
     required String prompt,
     List<ChatAttachment> attachments = const [],
     required TaskExecutionCancellationToken cancellationToken,
+    void Function(String delta)? onDelta,
+    void Function(String reason)? onFallback,
   }) async {
     if (cancellationToken.isCancelled) {
       throw const TaskMemberInvocationFailure('任务已取消。');
@@ -75,17 +76,29 @@ class TaskMemberApiInvoker {
       throw const TaskMemberInvocationFailure('任务已取消。');
     }
 
+    final messages = <Map<String, Object?>>[
+      {'role': 'user', 'content': attachmentContentParts(prompt, attachments)},
+    ];
     try {
+      if (onDelta != null) {
+        try {
+          return await client.chatCompletionStream(
+            baseUrl: baseUrl,
+            apiKey: apiKey,
+            modelId: member.modelId,
+            messages: messages,
+            onDelta: onDelta,
+          );
+        } on ApiRequestFailure catch (error) {
+          if (cancellationToken.isCancelled) rethrow;
+          onFallback?.call(error.message);
+        }
+      }
       return await client.chatCompletion(
         baseUrl: baseUrl,
         apiKey: apiKey,
         modelId: member.modelId,
-        messages: [
-          {
-            'role': 'user',
-            'content': attachmentContentParts(prompt, attachments)
-          },
-        ],
+        messages: messages,
       );
     } on ApiRequestFailure catch (error) {
       throw TaskMemberInvocationFailure(error.message);

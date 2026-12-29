@@ -41,7 +41,8 @@ class OpenAICompatibleClient {
       () => _client.get(uri, headers: _headers(apiKey)).timeout(timeout),
       apiKey,
     );
-    final body = _decode(utf8.decode(response.bodyBytes), response.statusCode, apiKey);
+    final body =
+        _decode(utf8.decode(response.bodyBytes), response.statusCode, apiKey);
     final data = body['data'];
     if (data is! List) {
       throw const ApiRequestFailure(
@@ -113,13 +114,13 @@ class OpenAICompatibleClient {
             .timeout(timeout),
         apiKey,
       );
-      final body = _decode(utf8.decode(response.bodyBytes), response.statusCode, apiKey);
+      final body =
+          _decode(utf8.decode(response.bodyBytes), response.statusCode, apiKey);
       final choices = body['choices'];
       if (choices is! List || choices.isEmpty || choices.first is! Map) {
         throw ApiRequestFailure(
           code: 'empty_completion',
-          message:
-              '模型请求成功，但供应商没有返回有效的回答内容。（返回字段：${body.keys.join(', ')}）',
+          message: '模型请求成功，但供应商没有返回有效的回答内容。（返回字段：${body.keys.join(', ')}）',
           retryable: false,
         );
       }
@@ -159,16 +160,126 @@ class OpenAICompatibleClient {
     );
   }
 
+  /// Streaming chat completion over SSE. Calls [onDelta] with each
+  /// incremental text piece and returns the full text. Throws
+  /// [ApiRequestFailure] when the provider rejects streaming or the
+  /// stream yields no text, so callers can fall back to [chatCompletion]
+  /// and say so honestly.
+  Future<String> chatCompletionStream({
+    required String baseUrl,
+    required String apiKey,
+    required String modelId,
+    required List<Map<String, Object?>> messages,
+    required void Function(String delta) onDelta,
+    int? maxTokens,
+    double? temperature,
+  }) async {
+    if (modelId.trim().isEmpty) {
+      throw const ApiRequestFailure(
+          code: 'model_required', message: '请先选择模型。', retryable: false);
+    }
+    final payload = <String, Object?>{
+      'model': modelId.trim(),
+      'messages': messages,
+      'stream': true,
+      if (maxTokens != null) 'max_tokens': maxTokens,
+      if (temperature != null) 'temperature': temperature,
+    };
+    final request = http.Request('POST', _endpoint(baseUrl, 'chat/completions'))
+      ..headers.addAll(_headers(apiKey))
+      ..headers['Accept'] = 'text/event-stream'
+      ..body = jsonEncode(payload);
+    http.StreamedResponse response;
+    try {
+      response = await _client.send(request).timeout(timeout);
+    } on TimeoutException {
+      throw const ApiRequestFailure(
+          code: 'timeout', message: '连接超时，请检查网络或稍后重试。', retryable: true);
+    } on http.ClientException {
+      throw const ApiRequestFailure(
+          code: 'network_error',
+          message: '网络连接失败，请检查 Base URL 与网络状态。',
+          retryable: true);
+    } on SocketException {
+      throw const ApiRequestFailure(
+          code: 'network_error',
+          message: '网络连接失败，请检查 Base URL 与网络状态。',
+          retryable: true);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final body = await response.stream.bytesToString();
+      _throwHttpFailure(http.Response(body, response.statusCode), apiKey);
+    }
+    final buffer = StringBuffer();
+    var sawData = false;
+    try {
+      await for (final line in response.stream
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .timeout(timeout)) {
+        final trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        final data = trimmed.substring(5).trim();
+        if (data == '[DONE]') break;
+        if (data.isEmpty) continue;
+        dynamic decoded;
+        try {
+          decoded = jsonDecode(data);
+        } catch (_) {
+          continue;
+        }
+        if (decoded is! Map) continue;
+        sawData = true;
+        final choices = decoded['choices'];
+        if (choices is! List || choices.isEmpty || choices.first is! Map) {
+          continue;
+        }
+        final choice = choices.first as Map;
+        final delta = choice['delta'] ?? choice['message'];
+        if (delta is! Map) continue;
+        final piece = _extractDelta(delta['content']) ??
+            _extractDelta(delta['reasoning_content']) ??
+            _extractDelta(delta['reasoning']);
+        if (piece != null && piece.isNotEmpty) {
+          buffer.write(piece);
+          onDelta(piece);
+        }
+      }
+    } on TimeoutException {
+      if (buffer.isNotEmpty) return buffer.toString();
+      throw const ApiRequestFailure(
+          code: 'timeout', message: '流式回复超时。', retryable: true);
+    }
+    final text = buffer.toString();
+    if (text.trim().isEmpty) {
+      throw ApiRequestFailure(
+        code: 'empty_stream',
+        message: sawData ? '流式回复没有返回文本内容。' : '供应商未返回流式数据。',
+        retryable: true,
+      );
+    }
+    return text;
+  }
+
+  String? _extractDelta(Object? value) {
+    if (value is String) return value;
+    if (value is List) {
+      final text = value.whereType<Map>().map((part) {
+        final t = part['text'] ?? part['content'];
+        return t is String ? t : '';
+      }).join();
+      return text.isEmpty ? null : text;
+    }
+    return null;
+  }
+
   String? _extractText(Object? value) {
     if (value is String && value.trim().isNotEmpty) return value.trim();
     if (value is List) {
-      final text = value
-          .whereType<Map>()
-          .map((part) {
-            final t = part['text'] ?? part['content'];
-            return t is String ? t : '';
-          })
-          .join();
+      final text = value.whereType<Map>().map((part) {
+        final t = part['text'] ?? part['content'];
+        return t is String ? t : '';
+      }).join();
       if (text.trim().isNotEmpty) return text.trim();
     }
     return null;

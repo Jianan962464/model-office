@@ -12,6 +12,7 @@ class ModelMemberConfig {
     this.baseUrlOverride,
     this.hasApiKeyOverride = false,
     this.roleDefinition = '',
+    this.enabled = true,
   });
 
   final String id;
@@ -25,9 +26,23 @@ class ModelMemberConfig {
   /// Default role definition (one-paragraph persona/duties), sent as
   /// system prompt in single chat; group/task assignments override it.
   final String roleDefinition;
+  final bool enabled;
 
   /// Single-chat identity: custom name when set, otherwise the model
   /// itself. Group role names live on the conversation, not here.
+  ModelMemberConfig copyWith({bool? enabled, String? name}) =>
+      ModelMemberConfig(
+        id: id,
+        name: name ?? this.name,
+        modelId: modelId,
+        apiProfileId: apiProfileId,
+        apiProfileName: apiProfileName,
+        baseUrlOverride: baseUrlOverride,
+        hasApiKeyOverride: hasApiKeyOverride,
+        roleDefinition: roleDefinition,
+        enabled: enabled ?? this.enabled,
+      );
+
   String get displayName => name.trim().isEmpty ? modelId : name.trim();
 
   Map<String, Object?> toJson() => {
@@ -38,8 +53,8 @@ class ModelMemberConfig {
         'apiProfileName': apiProfileName,
         'baseUrlOverride': baseUrlOverride,
         'hasApiKeyOverride': hasApiKeyOverride,
-        if (roleDefinition.trim().isNotEmpty)
-          'roleDefinition': roleDefinition,
+        if (roleDefinition.trim().isNotEmpty) 'roleDefinition': roleDefinition,
+        'enabled': enabled,
       };
 
   factory ModelMemberConfig.fromJson(Map<String, dynamic> json) =>
@@ -52,6 +67,7 @@ class ModelMemberConfig {
         baseUrlOverride: json['baseUrlOverride'] as String?,
         hasApiKeyOverride: json['hasApiKeyOverride'] as bool? ?? false,
         roleDefinition: json['roleDefinition'] as String? ?? '',
+        enabled: json['enabled'] as bool? ?? true,
       );
 }
 

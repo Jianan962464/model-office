@@ -1,22 +1,63 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-// Calm Workspace design tokens. Values are the existing palette, unchanged.
-const ink = Color(0xFF17243A);
-const muted = Color(0xFF8491A3);
-const canvas = Color(0xFFF7F8FA);
+// Calm Workspace design tokens. Palette flips with [appBrightness],
+// set by the app shell from the user's appearance choice; every page
+// reads the same tokens so dark mode stays one system, not per-page.
+Brightness appBrightness = Brightness.light;
+
+/// User appearance choice, persisted; app shell listens and rebuilds.
+final ValueNotifier<ThemeMode> appearanceMode =
+    ValueNotifier<ThemeMode>(ThemeMode.system);
+const _appearanceKey = 'model_office.appearance.v1';
+
+Future<void> loadAppearance() async {
+  final prefs = await SharedPreferences.getInstance();
+  appearanceMode.value = switch (prefs.getString(_appearanceKey)) {
+    'light' => ThemeMode.light,
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+}
+
+Future<void> setAppearance(ThemeMode mode) async {
+  appearanceMode.value = mode;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(_appearanceKey, mode.name);
+}
+
+String appearanceLabel(ThemeMode mode) => switch (mode) {
+      ThemeMode.light => '浅色',
+      ThemeMode.dark => '深色',
+      ThemeMode.system => '跟随系统',
+    };
+bool get isDarkMode => appBrightness == Brightness.dark;
+
+Color get ink => isDarkMode ? const Color(0xFFE8EDF5) : const Color(0xFF17243A);
+Color get muted =>
+    isDarkMode ? const Color(0xFF93A1B5) : const Color(0xFF8491A3);
+Color get canvas =>
+    isDarkMode ? const Color(0xFF10141C) : const Color(0xFFF7F8FA);
 const blue = Color(0xFF477DE8);
-const line = Color(0xFFE9EDF3);
+Color get line =>
+    isDarkMode ? const Color(0xFF262E3D) : const Color(0xFFE9EDF3);
+
+/// Card/sheet surface.
+Color get surfaceColor => isDarkMode ? const Color(0xFF1A212E) : Colors.white;
 
 /// Soft blue-grey fill used behind quiet icons.
-const iconTint = Color(0xFFEAF0FF);
+Color get iconTint =>
+    isDarkMode ? const Color(0xFF22314D) : const Color(0xFFEAF0FF);
 
-/// Neutral fill used behind quiet icons on white surfaces.
-const quietTint = Color(0xFFF0F3F8);
+/// Neutral fill used behind quiet icons on card surfaces.
+Color get quietTint =>
+    isDarkMode ? const Color(0xFF232B3A) : const Color(0xFFEFF1F4);
 
 /// Icon colour on the gradient header panels.
-const headerIcon = Color(0xFF617DAB);
+Color get headerIcon =>
+    isDarkMode ? const Color(0xFF9DB4D8) : const Color(0xFF617DAB);
 
 const pageHorizontalPadding = 20.0;
 const pageBottomPadding = 36.0;
@@ -33,101 +74,103 @@ const cardShadow = [
   BoxShadow(color: Color(0x070D2848), blurRadius: 18, offset: Offset(0, 5)),
 ];
 
-const pageTitleStyle = TextStyle(
-  fontSize: 26,
-  height: 1.15,
-  fontWeight: FontWeight.w700,
-  letterSpacing: -.5,
-  color: ink,
-);
-
-const pageSubtitleStyle = TextStyle(fontSize: 13, color: muted);
-
-ThemeData buildAppTheme() => ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: canvas,
-      colorScheme:
-          ColorScheme.fromSeed(seedColor: blue, brightness: Brightness.light),
-      splashFactory: NoSplash.splashFactory,
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
-        },
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: canvas,
-        foregroundColor: ink,
-        elevation: 0,
-        centerTitle: false,
-        titleTextStyle:
-            TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
-      ),
-      progressIndicatorTheme:
-          const ProgressIndicatorThemeData(color: blue),
-      dividerTheme: const DividerThemeData(color: line, thickness: 1, space: 1),
-      navigationBarTheme: NavigationBarThemeData(
-        height: 64,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-            fontSize: 11,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w600
-                : FontWeight.w500,
-            color: states.contains(WidgetState.selected) ? ink : muted)),
-        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-            size: 22,
-            color: states.contains(WidgetState.selected) ? ink : muted)),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: Colors.transparent,
-        modalBackgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        titleTextStyle: const TextStyle(
-            fontSize: 18, fontWeight: FontWeight.w700, color: ink),
-        contentTextStyle:
-            const TextStyle(fontSize: 13, height: 1.55, color: muted),
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF243653),
-        contentTextStyle: const TextStyle(fontSize: 13, color: Colors.white),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        insetPadding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, buttonHeight),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(buttonRadius)),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, buttonHeight),
-          foregroundColor: blue,
-          side: const BorderSide(color: Color(0xFFDCE6FA)),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(buttonRadius)),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: blue,
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ),
+TextStyle get pageTitleStyle => TextStyle(
+      fontSize: 26,
+      height: 1.15,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -.5,
+      color: ink,
     );
+
+TextStyle get pageSubtitleStyle => TextStyle(fontSize: 13, color: muted);
+
+ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
+  appBrightness = brightness;
+  return ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    scaffoldBackgroundColor: canvas,
+    cardColor: surfaceColor,
+    colorScheme: ColorScheme.fromSeed(seedColor: blue, brightness: brightness),
+    splashFactory: NoSplash.splashFactory,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+      },
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: canvas,
+      foregroundColor: ink,
+      elevation: 0,
+      centerTitle: false,
+      titleTextStyle:
+          TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: blue),
+    dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 64,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          fontSize: 11,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w600
+              : FontWeight.w500,
+          color: states.contains(WidgetState.selected) ? ink : muted)),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          size: 22,
+          color: states.contains(WidgetState.selected) ? ink : muted)),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.transparent,
+      modalBackgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      titleTextStyle:
+          TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: ink),
+      contentTextStyle: TextStyle(fontSize: 13, height: 1.55, color: muted),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xFF243653),
+      contentTextStyle: const TextStyle(fontSize: 13, color: Colors.white),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      insetPadding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, buttonHeight),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(buttonRadius)),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, buttonHeight),
+        foregroundColor: blue,
+        side: BorderSide(color: isDarkMode ? line : const Color(0xFFDCE6FA)),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(buttonRadius)),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: blue,
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    ),
+  );
+}
 
 /// Page title block shared by the top-level pages: 30/w700 title, optional
 /// subtitle and trailing action. Caller supplies the outer padding.
@@ -204,7 +247,7 @@ class Surface extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: padding,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: surfaceColor,
           borderRadius: BorderRadius.circular(cardRadius),
           border: Border.all(color: line),
           boxShadow: cardShadow,
@@ -226,7 +269,7 @@ class SectionHeading extends StatelessWidget {
         child: Row(children: [
           Expanded(
               child: Text(title,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 17, fontWeight: FontWeight.w700, color: ink))),
           if (trailing != null) trailing!,
         ]),
@@ -240,13 +283,13 @@ class IconBadge extends StatelessWidget {
     required this.icon,
     this.size = 40,
     this.iconSize = 18,
-    this.background = iconTint,
+    this.background,
     this.foreground = blue,
   });
   final IconData icon;
   final double size;
   final double iconSize;
-  final Color background;
+  final Color? background;
   final Color foreground;
 
   @override
@@ -254,7 +297,8 @@ class IconBadge extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-            color: background, borderRadius: BorderRadius.circular(size * .35)),
+            color: background ?? iconTint,
+            borderRadius: BorderRadius.circular(size * .35)),
         child: Icon(icon, size: iconSize, color: foreground),
       );
 }
@@ -287,7 +331,7 @@ class GradientHeader extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: .9),
+              color: surfaceColor.withValues(alpha: .9),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Icon(icon, color: headerIcon, size: 22),
@@ -297,12 +341,11 @@ class GradientHeader extends StatelessWidget {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
               const SizedBox(height: 5),
               Text(detail,
-                  style: const TextStyle(
-                      fontSize: 11, height: 1.55, color: muted)),
+                  style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
             ]),
           ),
         ]),
@@ -330,12 +373,12 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: 16),
           Text(title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
           const SizedBox(height: 7),
           Text(detail,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, height: 1.65, color: muted)),
+              style: TextStyle(fontSize: 12, height: 1.65, color: muted)),
           if (action != null) ...[const SizedBox(height: 20), action!],
         ]),
       );
@@ -350,7 +393,7 @@ class SegmentedControl extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
-          color: const Color(0xFFEFF1F4),
+          color: quietTint,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(children: children),
@@ -382,7 +425,7 @@ class SegmentedTab extends StatelessWidget {
                 curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: BoxDecoration(
-                  color: selected ? Colors.white : Colors.transparent,
+                  color: selected ? surfaceColor : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
                   boxShadow: selected
                       ? const [
@@ -420,7 +463,7 @@ class FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Text(text,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
       );
 }
@@ -431,15 +474,15 @@ InputDecoration appInputDecoration(String hint) => InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(fontSize: 12, color: Color(0xFFAAB3C0)),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: surfaceColor,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(buttonRadius),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide(color: line),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(buttonRadius),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide(color: line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(buttonRadius),
@@ -490,8 +533,7 @@ class MemberAvatar extends StatelessWidget {
       Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(
-            color: quietTint, shape: BoxShape.circle),
+        decoration: BoxDecoration(color: quietTint, shape: BoxShape.circle),
         alignment: Alignment.center,
         child: Text(initial,
             style: TextStyle(
@@ -509,7 +551,7 @@ class MemberAvatar extends StatelessWidget {
             decoration: BoxDecoration(
               color: const Color(0xFFE8A13D),
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
+              border: Border.all(color: surfaceColor, width: 2),
             ),
           ),
         ),

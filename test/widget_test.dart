@@ -80,8 +80,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('保存草稿'), 200,
         scrollable: find
             .descendant(
-                of: find.byType(BottomSheet),
-                matching: find.byType(Scrollable))
+                of: find.byType(BottomSheet), matching: find.byType(Scrollable))
             .first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存草稿'));

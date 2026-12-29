@@ -64,7 +64,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: ChatPage(
         conversationId: conversation.id,
-        replyFn: (member, messages) async {
+        replyFn: (member, messages, {onDelta, onFallback}) async {
           captured.add(messages);
           return '${member.name}的回复${captured.length}';
         },
@@ -105,7 +105,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: ChatPage(
         conversationId: group.id,
-        replyFn: (member, messages) async {
+        replyFn: (member, messages, {onDelta, onFallback}) async {
           called.add(member.name);
           return '${member.name}的意见';
         },
@@ -132,7 +132,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: ChatPage(
         conversationId: group.id,
-        replyFn: (member, messages) async {
+        replyFn: (member, messages, {onDelta, onFallback}) async {
           final last = messages.last['content'] ?? '';
           if (last.toString().contains('主持人总结')) return '共识：先做小范围验证。';
           return '${member.name}的原始意见';
@@ -168,7 +168,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: ChatPage(
         conversationId: conversation.id,
-        replyFn: (member, messages) async =>
+        replyFn: (member, messages, {onDelta, onFallback}) async =>
             throw Exception('供应商超时 detail-123'),
       ),
     ));
@@ -360,8 +360,7 @@ void main() {
     // Roles never leak into single chat.
     expect(conversationDisplayName(single, _members.first), '甲');
     expect(
-        mentionedMembers('@主持人 总结一下', _members,
-                roles: group.memberRoles)
+        mentionedMembers('@主持人 总结一下', _members, roles: group.memberRoles)
             .single
             .id,
         'm1');
@@ -375,7 +374,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: ChatPage(
         conversationId: conversation.id,
-        replyFn: (member, messages) async => '成员回复内容',
+        replyFn: (member, messages, {onDelta, onFallback}) async => '成员回复内容',
       ),
     ));
     await tester.pumpAndSettle();
@@ -418,8 +417,8 @@ void main() {
       createdAtMillis: 1,
       updatedAtMillis: 1,
     );
-    final singleCtx =
-        buildChatContext(conversation: single, member: member, roster: [member]);
+    final singleCtx = buildChatContext(
+        conversation: single, member: member, roster: [member]);
     expect(singleCtx.first['content'], contains('默认人设：严谨审查员'));
 
     const group = Conversation(

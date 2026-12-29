@@ -127,8 +127,8 @@ void main() {
   test('rename sync heals stale single title, group title and sender names',
       () async {
     final repository = ConversationRepository();
-    final single = await repository.ensureSingleChat(
-        memberId: 'm1', memberName: '研究院');
+    final single =
+        await repository.ensureSingleChat(memberId: 'm1', memberName: '研究院');
     await repository.appendMessage(
         single.id,
         const ChatMessage(
@@ -137,8 +137,8 @@ void main() {
             senderName: '研究院',
             content: '你好',
             createdAtMillis: 1000));
-    final group = await repository.createGroup(
-        title: '研究院、002', memberIds: ['m1', 'm2']);
+    final group =
+        await repository.createGroup(title: '研究院、002', memberIds: ['m1', 'm2']);
     await repository.appendMessage(
         group.id,
         const ChatMessage(
@@ -153,8 +153,7 @@ void main() {
 
     // Legacy data + member renamed in settings: loading through sync
     // must heal without deleting the conversation.
-    final healed =
-        await repository.syncMemberNames({'m1': '001', 'm2': '002'});
+    final healed = await repository.syncMemberNames({'m1': '001', 'm2': '002'});
     final healedSingle = healed.firstWhere((c) => c.id == single.id);
     final healedGroup = healed.firstWhere((c) => c.id == group.id);
     expect(healedSingle.title, '001');
@@ -208,13 +207,11 @@ void main() {
             senderName: '研究院',
             content: '开场',
             createdAtMillis: 1000));
-    final healed =
-        await repository.syncMemberNames({'m1': '001', 'm2': '002'});
+    final healed = await repository.syncMemberNames({'m1': '001', 'm2': '002'});
     final healedGroup = healed.firstWhere((c) => c.id == group.id);
     // Role name stays in group history; custom rename does not overwrite.
     expect(healedGroup.messages.single.senderName, '主持人');
-    final updated =
-        await repository.updateGroupRoles(group.id, {'m1': '审查员'});
+    final updated = await repository.updateGroupRoles(group.id, {'m1': '审查员'});
     expect(updated!.memberRoles, {'m1': '审查员'});
     final reloaded = await ConversationRepository().loadConversation(group.id);
     expect(reloaded!.memberRoles, {'m1': '审查员'});

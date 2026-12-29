@@ -112,6 +112,8 @@ typedef TaskMemberInvoker = Future<String> Function({
   required String prompt,
   List<ChatAttachment> attachments,
   required TaskExecutionCancellationToken cancellationToken,
+  void Function(String delta)? onDelta,
+  void Function(String reason)? onFallback,
 });
 
 typedef TaskExecutionListener = FutureOr<void> Function(
@@ -232,11 +234,23 @@ class TaskExecutionEngine {
         );
         final prompt = _composePrompt(
             task: task, assignment: assignment, context: context);
+        final streamed = StringBuffer();
         final output = await invokeMember(
           assignment: assignment,
           prompt: prompt,
           attachments: task.attachments,
           cancellationToken: cancellationToken,
+          onDelta: (delta) {
+            streamed.write(delta);
+            results[index] =
+                results[index].copyWith(output: streamed.toString());
+            publish();
+          },
+          onFallback: (reason) {
+            results[index] =
+                results[index].copyWith(output: '（流式不可用：$reason 已切换非流式等待…）');
+            publish();
+          },
         );
         if (cancellationToken.isCancelled) {
           results[index] =
