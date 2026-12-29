@@ -89,7 +89,7 @@ class SettingsView extends StatelessWidget {
                 onTap: () => showAboutDialog(
                   context: context,
                   applicationName: '翰林院',
-                  applicationVersion: '2.4.1',
+                  applicationVersion: '2.4.2',
                   applicationLegalese: '多模型协作工作台',
                 ),
               ),
@@ -97,7 +97,7 @@ class SettingsView extends StatelessWidget {
             const SizedBox(height: 18),
             const Center(
               child: Text(
-                '翰林院  ·  VERSION 2.4.1',
+                '翰林院  ·  VERSION 2.4.2',
                 style: TextStyle(
                     fontSize: 9,
                     letterSpacing: 1.15,
