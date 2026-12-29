@@ -190,10 +190,9 @@ class HomeView extends StatefulWidget {
 class _HomeViewState extends State<HomeView> {
   List<_RecentItem> _recent = [];
   List<ModelMemberConfig> _members = [];
-  int _conversationCount = 0;
-  int _messageCount = 0;
-  int _taskDone = 0;
-  int _taskTotal = 0;
+  int _todayConversations = 0;
+  int _runningTasks = 0;
+  int _archiveTotal = 0;
   bool _loadingRecent = true;
 
   @override
@@ -260,12 +259,16 @@ class _HomeViewState extends State<HomeView> {
     setState(() {
       _recent = items.take(5).toList();
       _members = members;
-      _conversationCount = conversations.length;
-      _messageCount =
-          conversations.fold(0, (sum, c) => sum + c.messages.length);
-      _taskTotal = snapshots.length;
-      _taskDone =
-          snapshots.where((s) => s.status == TaskRunStatus.completed).length;
+      final now = DateTime.now();
+      final todayStart =
+          DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+      _todayConversations = conversations
+          .where((c) => c.messages.any((m) => m.createdAtMillis >= todayStart))
+          .length;
+      _runningTasks =
+          snapshots.where((s) => s.status == TaskRunStatus.running).length;
+      _archiveTotal = snapshots.length +
+          conversations.where((c) => c.messages.isNotEmpty).length;
       _loadingRecent = false;
     });
   }
@@ -274,22 +277,26 @@ class _HomeViewState extends State<HomeView> {
   Widget build(BuildContext context) => PageScaffold(
         title: '工作台',
         children: [
-          _WorkspaceHero(
-              onOpenConversations: widget.onOpenConversations,
-              onOpenTasks: widget.onOpenTasks),
-          const SectionHeading('成员统计'),
-          Surface(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-            child: Row(children: [
-              _StatCell(
-                  label: '启用成员',
-                  value:
-                      '${_members.where((m) => m.enabled).length}/${_members.length}'),
-              _StatCell(label: '会话', value: '$_conversationCount'),
-              _StatCell(label: '消息', value: '$_messageCount'),
-              _StatCell(label: '任务完成', value: '$_taskDone/$_taskTotal'),
-            ]),
-          ),
+          Row(children: [
+            _DataCard(
+                icon: CupertinoIcons.chat_bubble_2,
+                value: '$_todayConversations',
+                label: '今日对话',
+                onTap: widget.onOpenConversations),
+            const SizedBox(width: 10),
+            _DataCard(
+                icon: CupertinoIcons.checkmark_seal,
+                value: '$_runningTasks',
+                label: '进行中任务',
+                onTap: widget.onOpenTasks),
+            const SizedBox(width: 10),
+            _DataCard(
+                icon: CupertinoIcons.archivebox,
+                value: '$_archiveTotal',
+                label: '档案总数',
+                onTap: widget.onOpenArchive),
+          ]),
+          const SectionHeading('成员'),
           if (_members.isNotEmpty) ...[
             const SizedBox(height: 10),
             Surface(
@@ -310,12 +317,15 @@ class _HomeViewState extends State<HomeView> {
                             fontWeight: FontWeight.w600,
                             color: ink)),
                     subtitle: Text(
-                        _members[i].enabled
-                            ? _members[i].modelId
-                            : '已禁用 · ${_members[i].modelId}',
+                        '${_members[i].apiProfileName} · ${_members[i].modelId}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 11, color: muted)),
+                    trailing: Text(_members[i].enabled ? '启用' : '已禁用',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: _members[i].enabled ? blue : muted)),
                   ),
                 ],
               ]),
@@ -420,155 +430,32 @@ class _HomeViewState extends State<HomeView> {
       );
 }
 
-class _StatCell extends StatelessWidget {
-  const _StatCell({required this.label, required this.value});
-  final String label;
-  final String value;
+class _DataCard extends StatelessWidget {
+  const _DataCard(
+      {required this.icon,
+      required this.value,
+      required this.label,
+      required this.onTap});
+  final IconData icon;
+  final String value, label;
+  final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Column(children: [
-          Text(value,
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
-          const SizedBox(height: 4),
-          Text(label, style: TextStyle(fontSize: 11, color: muted)),
-        ]),
-      );
-}
-
-class _WorkspaceHero extends StatelessWidget {
-  const _WorkspaceHero(
-      {required this.onOpenConversations, required this.onOpenTasks});
-  final VoidCallback onOpenConversations;
-  final VoidCallback onOpenTasks;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF243653), Color(0xFF17263F), Color(0xFF30486B)],
-          ),
-          boxShadow: const [
-            BoxShadow(
-                color: Color(0x1C203754), blurRadius: 24, offset: Offset(0, 11))
-          ],
-        ),
-        child: Stack(children: [
-          Positioned(
-              right: -35,
-              top: -58,
-              child: Container(
-                width: 190,
-                height: 190,
-                decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color: Colors.white.withValues(alpha: .08), width: 30)),
-              )),
-          Positioned(
-              right: 30,
-              bottom: -78,
-              child: Container(
-                width: 150,
-                height: 150,
-                decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: .035)),
-              )),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 22, 22, 21),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                          color: Colors.white.withValues(alpha: .12))),
-                  child: const Icon(CupertinoIcons.sparkles,
-                      color: Color(0xFFE1EAF8), size: 17),
-                ),
-                const SizedBox(width: 10),
-                const Text('MODEL OFFICE',
-                    style: TextStyle(
-                        fontSize: 10,
-                        letterSpacing: 2.0,
-                        color: Color(0xFFB8C7DC),
-                        fontWeight: FontWeight.w700)),
-                const Spacer(),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .09),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: Colors.white.withValues(alpha: .1))),
-                  child: const Text('CALM WORKSPACE',
-                      style: TextStyle(
-                          fontSize: 8,
-                          letterSpacing: 1.1,
-                          color: Color(0xFFD3DEED),
-                          fontWeight: FontWeight.w600)),
-                ),
-              ]),
-              const SizedBox(height: 25),
-              const Text('让不同的模型，\n一起把事情做好。',
+        child: GestureDetector(
+          onTap: onTap,
+          child: Surface(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 13),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              IconBadge(icon: icon, size: 32, iconSize: 16),
+              const SizedBox(height: 12),
+              Text(value,
                   style: TextStyle(
-                      fontSize: 26,
-                      height: 1.32,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.5,
-                      color: Colors.white)),
-              const SizedBox(height: 9),
-              const Text('从交流、协作到交付，让每一步都有迹可循。',
-                  style: TextStyle(
-                      fontSize: 12, height: 1.6, color: Color(0xFFB8C7DC))),
-              const SizedBox(height: 22),
-              Row(children: [
-                Expanded(
-                    child: FilledButton.icon(
-                  onPressed: onOpenConversations,
-                  icon: const Icon(CupertinoIcons.arrow_up_right, size: 15),
-                  label: const Text('进入会话'),
-                  style: FilledButton.styleFrom(
-                    foregroundColor: const Color(0xFF1B2A43),
-                    backgroundColor: quietTint,
-                    minimumSize: const Size(0, buttonHeight),
-                    textStyle: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w700),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                  ),
-                )),
-                const SizedBox(width: 10),
-                Expanded(
-                    child: OutlinedButton.icon(
-                  onPressed: onOpenTasks,
-                  icon: const Icon(CupertinoIcons.square_list, size: 15),
-                  label: const Text('查看任务'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side:
-                        BorderSide(color: Colors.white.withValues(alpha: .28)),
-                    minimumSize: const Size(0, buttonHeight),
-                    textStyle: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w600),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                  ),
-                )),
-              ]),
+                      fontSize: 22, fontWeight: FontWeight.w700, color: ink)),
+              const SizedBox(height: 3),
+              Text(label, style: TextStyle(fontSize: 11, color: muted)),
             ]),
           ),
-        ]),
+        ),
       );
 }
 
