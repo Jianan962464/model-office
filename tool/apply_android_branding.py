@@ -81,8 +81,8 @@ def apply_branding():
     adaptive = root / "mipmap-anydpi-v26"
     adaptive.mkdir(parents=True, exist_ok=True)
 
-    # Hanlin launcher icon (warm cream, gold roof lines, red sun dot),
-    # the approved original from the Hanlin app. Pre-generated densities
+    # Hanlin launcher icon (double-eave black-gold original, warm cream),
+    # the approved original asset. Pre-generated densities
     # embedded base64 in tool/icon_data.py; use verbatim, do not redraw.
     sys.path.insert(0, str(Path(__file__).parent))
     from icon_data import ICON_PNG_BASE64
@@ -114,7 +114,7 @@ def apply_branding():
         """<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#FAF3E6"/>
+    <solid android:color="#FDEDC7"/>
 </shape>
 """,
         encoding="utf-8",
