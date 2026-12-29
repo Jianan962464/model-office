@@ -759,7 +759,7 @@ class BackupPreview {
       if (isLegacyHanlin) '这是旧版翰林院备份，导入时自动转换。',
       if (when.isNotEmpty) '导出时间 $when',
       counts.summaryLine,
-      '含 API Key 与 GitHub 令牌明文。导入将覆盖当前全部数据，覆盖前会自动备份当前数据。',
+      '含 API Key、GitHub 令牌与 Keenable 搜索 Key 明文。导入将覆盖当前全部数据，覆盖前会自动备份当前数据。',
       for (final note in notes) '· $note',
     ];
     return lines.join('\n');

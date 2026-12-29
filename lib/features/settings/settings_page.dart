@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../data/backup_service.dart';
 import '../../data/role_preset_repository.dart';
 import '../connectors/github_connector_page.dart';
+import '../connectors/keenable_connector_page.dart';
 import '../members/member_management_page.dart';
 
 class SettingsView extends StatelessWidget {
@@ -64,15 +65,27 @@ class SettingsView extends StatelessWidget {
             const SectionHeading('连接器'),
             Surface(
               padding: EdgeInsets.zero,
-              child: _SettingsTile(
-                icon: CupertinoIcons.link,
-                title: 'GitHub',
-                subtitle: '只读读代码 · 加入群聊/任务讨论审查',
-                onTap: () => Navigator.of(context).push(
-                  CupertinoPageRoute(
-                      builder: (_) => const GitHubConnectorPage()),
+              child: Column(children: [
+                _SettingsTile(
+                  icon: CupertinoIcons.link,
+                  title: 'GitHub',
+                  subtitle: '只读读代码 · 加入群聊/任务讨论审查',
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute(
+                        builder: (_) => const GitHubConnectorPage()),
+                  ),
                 ),
-              ),
+                Divider(height: 1, indent: 68, color: line),
+                _SettingsTile(
+                  icon: CupertinoIcons.globe,
+                  title: 'Keenable 搜索',
+                  subtitle: '联网搜索 · 群聊/任务回复前带来源',
+                  onTap: () => Navigator.of(context).push(
+                    CupertinoPageRoute(
+                        builder: (_) => const KeenableConnectorPage()),
+                  ),
+                ),
+              ]),
             ),
             const SectionHeading('数据'),
             Surface(
@@ -81,7 +94,7 @@ class SettingsView extends StatelessWidget {
                 _SettingsTile(
                   icon: CupertinoIcons.square_arrow_up,
                   title: '导出备份',
-                  subtitle: '全数据一文件 · 含 API Key 与 GitHub 令牌',
+                  subtitle: '全数据一文件 · 含 API Key、GitHub 令牌与搜索 Key',
                   onTap: () => _exportBackup(context),
                 ),
                 Divider(height: 1, indent: 68, color: line),
@@ -181,7 +194,7 @@ class SettingsView extends StatelessWidget {
           '${exported.summary.summaryLine}\n'
           '附件图片 ${exported.attachmentCount} 个'
           '${exported.missingAttachments > 0 ? '（${exported.missingAttachments} 个已丢失，未打包）' : ''}\n\n'
-          '备份文件含 ${exported.credentialCount} 个凭证明文（API Key 与 GitHub 令牌），'
+          '备份文件含 ${exported.credentialCount} 个凭证明文（API Key、GitHub 令牌与搜索 Key），'
           '只应自己保管，不要发给任何人。',
         ),
         actions: [

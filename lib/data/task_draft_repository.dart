@@ -89,6 +89,7 @@ class TaskDraftRecord {
     this.roles = const [],
     this.assignments = const [],
     this.attachments = const [],
+    this.webSearchEnabled = false,
     this.status = 'draft',
     this.schemaVersion = 2,
   });
@@ -104,6 +105,10 @@ class TaskDraftRecord {
   /// Task attachments (images by file path, text inline), sent to every
   /// member on dispatch and kept for retries.
   final List<ChatAttachment> attachments;
+
+  /// Opt-in: search the web (Keenable) before dispatch; results with
+  /// source links go to every assigned member.
+  final bool webSearchEnabled;
   final String status;
   final int schemaVersion;
 
@@ -117,6 +122,7 @@ class TaskDraftRecord {
         'assignments': assignments.map((item) => item.toJson()).toList(),
         if (attachments.isNotEmpty)
           'attachments': attachments.map((item) => item.toJson()).toList(),
+        'webSearchEnabled': webSearchEnabled,
         'status': status,
         'schemaVersion': schemaVersion,
       };
@@ -143,6 +149,7 @@ class TaskDraftRecord {
             .map((item) =>
                 ChatAttachment.fromJson(Map<String, dynamic>.from(item)))
             .toList(),
+        webSearchEnabled: json['webSearchEnabled'] as bool? ?? false,
         status: json['status'] as String? ?? 'draft',
         schemaVersion: json['schemaVersion'] as int? ?? 1,
       );

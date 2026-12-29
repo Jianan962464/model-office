@@ -44,6 +44,17 @@ class SecureCredentialStore {
 
   Future<void> deleteGitHubToken() => _storage.delete(key: _githubTokenKey);
 
+  static const _keenableKeyKey = 'model_office.keenable_key';
+
+  /// Keenable search connector key, same secure store as API keys
+  /// (backup export carries it under the same plaintext warning).
+  Future<void> saveKeenableKey(String key) =>
+      _storage.write(key: _keenableKeyKey, value: key);
+
+  Future<String?> readKeenableKey() => _storage.read(key: _keenableKeyKey);
+
+  Future<void> deleteKeenableKey() => _storage.delete(key: _keenableKeyKey);
+
   /// Backup export: every stored credential by its raw storage key.
   Future<Map<String, String>> readAllCredentials() => _storage.readAll();
 

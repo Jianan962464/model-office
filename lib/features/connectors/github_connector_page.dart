@@ -358,6 +358,7 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
         roles: picked.roles,
         assignments: picked.assignments,
         attachments: [...picked.attachments, _contextAttachment(built.text)],
+        webSearchEnabled: picked.webSearchEnabled,
         status: picked.status,
         schemaVersion: picked.schemaVersion,
       ));

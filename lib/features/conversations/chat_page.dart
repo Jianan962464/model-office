@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/api/keenable_client.dart';
 import '../../data/conversation_repository.dart';
+import '../../data/keenable_connector_repository.dart';
 import '../../data/model_member_repository.dart';
 import 'attachment_picker.dart';
 import 'chat_member_invoker.dart';
@@ -93,7 +95,7 @@ List<Map<String, Object?>> buildChatContext({
       else
         {
           'role': 'user',
-          'content':
+          'content': message.searchContext ??
               '【${message.isHostSummary ? '主持人总结·' : ''}${message.senderName}】${withQuote(message)}'
         },
   ];
@@ -149,8 +151,9 @@ class _ChatPageState extends State<ChatPage> {
   ChatMessage? _pendingQuote;
   final Map<String, String> _streamingText = {};
   final Map<String, String> _streamNotice = {};
+  bool _searching = false;
 
-  bool get _busy => _pendingIds.isNotEmpty;
+  bool get _busy => _pendingIds.isNotEmpty || _searching;
 
   ChatReplyFn get _reply =>
       widget.replyFn ??
@@ -227,6 +230,8 @@ class _ChatPageState extends State<ChatPage> {
     bool isHostSummary = false,
     List<ChatAttachment> attachments = const [],
     ChatMessage? quote,
+    List<String> searchSources = const [],
+    String? searchContext,
   }) =>
       ChatMessage(
         id: ConversationRepository.newId('msg'),
@@ -245,6 +250,8 @@ class _ChatPageState extends State<ChatPage> {
                 ? '主持人总结 · ${quote.senderName}'
                 : quote.senderName,
         quotedContent: quote?.content,
+        searchSources: searchSources,
+        searchContext: searchContext,
       );
 
   Future<void> _send() async {
@@ -290,13 +297,63 @@ class _ChatPageState extends State<ChatPage> {
       return;
     }
 
+    // Opt-in web search: one Keenable search per user question, results
+    // appended as a visible source note and fed to every target member.
+    // Failure is shown honestly; members are told not to invent sources.
+    String? searchFailureNote;
+    if (conversation.isGroup &&
+        conversation.webSearchEnabled &&
+        text.isNotEmpty) {
+      setState(() => _searching = true);
+      _scrollToBottom();
+      try {
+        final results = await KeenableConnectorRepository().search(text);
+        await _append(_message(
+          senderId: 'system',
+          senderName: '联网搜索',
+          content: results.isEmpty
+              ? '已联网搜索「$text」，无结果。成员将如实说明未搜到，不编造来源。'
+              : '已联网搜索「$text」，${results.length} 个来源，成员回复将引用：',
+          searchSources: [for (final r in results) '${r.title}\n${r.url}'],
+          searchContext: buildWebSearchContext(text, results),
+        ));
+      } on KeenableFailure catch (error) {
+        searchFailureNote = error.message;
+        await _append(_message(
+          senderId: 'system',
+          senderName: '联网搜索',
+          content: '联网搜索失败：${error.message}成员将基于已有知识回复，不编造来源。',
+          isError: true,
+        ));
+      } catch (_) {
+        searchFailureNote = '未知错误';
+        await _append(_message(
+          senderId: 'system',
+          senderName: '联网搜索',
+          content: '联网搜索失败：未知错误。成员将基于已有知识回复，不编造来源。',
+          isError: true,
+        ));
+      } finally {
+        if (mounted) setState(() => _searching = false);
+      }
+      if (!mounted || _conversation == null) return;
+    }
+
     // Build every target's context from the same history snapshot, before
     // parallel replies start landing.
     final snapshot = _conversation!;
     final contexts = {
       for (final member in targets)
-        member.id: buildChatContext(
-            conversation: snapshot, member: member, roster: roster),
+        member.id: [
+          ...buildChatContext(
+              conversation: snapshot, member: member, roster: roster),
+          if (searchFailureNote != null)
+            {
+              'role': 'user',
+              'content': '【系统】本次联网搜索失败（$searchFailureNote）。'
+                  '基于已有知识回答，不要编造来源或链接。',
+            },
+        ],
     };
     setState(() => _pendingIds.addAll(targets.map((m) => m.id)));
     _scrollToBottom();
@@ -732,6 +789,19 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _toggleWebSearch() async {
+    final conversation = _conversation;
+    if (conversation == null || _busy) return;
+    final enabled = !conversation.webSearchEnabled;
+    final updated =
+        await _conversations.updateWebSearch(conversation.id, enabled);
+    if (!mounted || updated == null) return;
+    setState(() => _conversation = updated);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+            enabled ? '联网搜索已开启：回复前先搜 Keenable。查询会被服务商记录，私密问题慎搜。' : '联网搜索已关闭')));
+  }
+
   Future<void> _clearMessages() async {
     final conversation = _conversation;
     if (conversation == null || _busy) return;
@@ -974,7 +1044,7 @@ class _ChatPageState extends State<ChatPage> {
   Widget _messageList(
       Conversation conversation, List<ModelMemberConfig> roster) {
     final pending = roster.where((m) => _pendingIds.contains(m.id)).toList();
-    if (conversation.messages.isEmpty && pending.isEmpty) {
+    if (conversation.messages.isEmpty && pending.isEmpty && !_searching) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -999,10 +1069,25 @@ class _ChatPageState extends State<ChatPage> {
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
-      itemCount: conversation.messages.length + pending.length,
+      itemCount:
+          conversation.messages.length + pending.length + (_searching ? 1 : 0),
       itemBuilder: (context, index) {
-        if (index >= conversation.messages.length) {
-          final member = pending[index - conversation.messages.length];
+        if (_searching && index == conversation.messages.length) {
+          return const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: Row(children: [
+              SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+              SizedBox(width: 10),
+              Text('正在联网搜索…', style: TextStyle(fontSize: 13)),
+            ]),
+          );
+        }
+        if (index >= conversation.messages.length + (_searching ? 1 : 0)) {
+          final member = pending[
+              index - conversation.messages.length - (_searching ? 1 : 0)];
           return _TypingBubble(
               member: member,
               streamingText: _streamingText[member.id],
@@ -1102,6 +1187,20 @@ class _ChatPageState extends State<ChatPage> {
                     onPressed: canSend ? _pickMention : null,
                     visualDensity: VisualDensity.compact,
                     icon: Icon(CupertinoIcons.at, size: 20, color: muted),
+                  ),
+                ),
+              if (conversation.isGroup)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: IconButton(
+                    tooltip: conversation.webSearchEnabled
+                        ? '联网搜索已开启（点按关闭）'
+                        : '开启联网搜索',
+                    onPressed: canSend && !_busy ? _toggleWebSearch : null,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(CupertinoIcons.globe,
+                        size: 20,
+                        color: conversation.webSearchEnabled ? blue : muted),
                   ),
                 ),
               Expanded(
@@ -1252,6 +1351,18 @@ class _MessageBubble extends StatelessWidget {
                       _MarkdownText(message.content,
                           style: TextStyle(
                               fontSize: 15, height: 1.55, color: textColor)),
+                      if (message.searchSources.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        for (final source in message.searchSources)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: SelectableText(
+                              source.replaceFirst('\n', '\n'),
+                              style: TextStyle(
+                                  fontSize: 12, height: 1.45, color: blue),
+                            ),
+                          ),
+                      ],
                     ]),
               ),
             ),

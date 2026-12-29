@@ -56,6 +56,8 @@ class ChatMessage {
     this.quotedSenderId,
     this.quotedSenderName,
     this.quotedContent,
+    this.searchSources = const [],
+    this.searchContext,
   });
 
   static const userSenderId = 'user';
@@ -83,6 +85,14 @@ class ChatMessage {
   final String? quotedSenderId;
   final String? quotedSenderName;
   final String? quotedContent;
+
+  /// Web-search sources shown under a search note message, each entry
+  /// "标题\n链接". Empty for ordinary messages.
+  final List<String> searchSources;
+
+  /// Full search-result block fed to members as context (snippets
+  /// included); the visible message content stays a short summary.
+  final String? searchContext;
 
   bool get isUser => senderId == userSenderId;
   bool get hasQuote => quotedContent != null && quotedContent!.isNotEmpty;
@@ -117,6 +127,8 @@ class ChatMessage {
         if (quotedSenderId != null) 'quotedSenderId': quotedSenderId,
         if (quotedSenderName != null) 'quotedSenderName': quotedSenderName,
         if (quotedContent != null) 'quotedContent': quotedContent,
+        if (searchSources.isNotEmpty) 'searchSources': searchSources,
+        if (searchContext != null) 'searchContext': searchContext,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -136,6 +148,10 @@ class ChatMessage {
         quotedSenderId: json['quotedSenderId'] as String?,
         quotedSenderName: json['quotedSenderName'] as String?,
         quotedContent: json['quotedContent'] as String?,
+        searchSources:
+            (json['searchSources'] as List?)?.whereType<String>().toList() ??
+                const [],
+        searchContext: json['searchContext'] as String?,
       );
 }
 
@@ -152,6 +168,7 @@ class Conversation {
     this.memberRoleDefinitions = const {},
     this.hostMemberId,
     this.hostSummaryEnabled = false,
+    this.webSearchEnabled = false,
   });
 
   final String id;
@@ -170,6 +187,9 @@ class Conversation {
   final Map<String, String> memberRoleDefinitions;
   final String? hostMemberId;
   final bool hostSummaryEnabled;
+
+  /// Group opt-in: search the web (Keenable) before members reply.
+  final bool webSearchEnabled;
   final List<ChatMessage> messages;
   final int createdAtMillis;
   final int updatedAtMillis;
@@ -187,6 +207,7 @@ class Conversation {
     String? hostMemberId,
     bool clearHostMember = false,
     bool? hostSummaryEnabled,
+    bool? webSearchEnabled,
   }) =>
       Conversation(
         id: id,
@@ -199,6 +220,7 @@ class Conversation {
         hostMemberId:
             clearHostMember ? null : hostMemberId ?? this.hostMemberId,
         hostSummaryEnabled: hostSummaryEnabled ?? this.hostSummaryEnabled,
+        webSearchEnabled: webSearchEnabled ?? this.webSearchEnabled,
         messages: messages ?? this.messages,
         createdAtMillis: createdAtMillis,
         updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
@@ -214,6 +236,7 @@ class Conversation {
           'memberRoleDefinitions': memberRoleDefinitions,
         if (hostMemberId != null) 'hostMemberId': hostMemberId,
         'hostSummaryEnabled': hostSummaryEnabled,
+        'webSearchEnabled': webSearchEnabled,
         'messages': messages.map((item) => item.toJson()).toList(),
         'createdAtMillis': createdAtMillis,
         'updatedAtMillis': updatedAtMillis,
@@ -236,6 +259,7 @@ class Conversation {
             const {},
         hostMemberId: json['hostMemberId'] as String?,
         hostSummaryEnabled: json['hostSummaryEnabled'] as bool? ?? false,
+        webSearchEnabled: json['webSearchEnabled'] as bool? ?? false,
         messages: (json['messages'] as List? ?? const [])
             .whereType<Map>()
             .map(
@@ -440,6 +464,20 @@ class ConversationRepository {
             clearHostMember: hostMemberId == null,
             hostSummaryEnabled: hostSummaryEnabled,
           );
+          return updated!;
+        }).toList();
+        if (updated == null) return null;
+        await _persist(next);
+        return updated;
+      });
+
+  Future<Conversation?> updateWebSearch(String conversationId, bool enabled) =>
+      _serialized(() async {
+        final conversations = await loadConversations();
+        Conversation? updated;
+        final next = conversations.map((c) {
+          if (c.id != conversationId) return c;
+          updated = c.copyWith(webSearchEnabled: enabled);
           return updated!;
         }).toList();
         if (updated == null) return null;

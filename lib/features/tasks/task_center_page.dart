@@ -7,7 +7,9 @@ import 'task_execution_engine.dart';
 import 'task_member_api_invoker.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/api/keenable_client.dart';
 import '../../data/conversation_repository.dart' show ChatAttachment;
+import '../../data/keenable_connector_repository.dart';
 import '../../data/task_draft_repository.dart';
 import '../conversations/attachment_picker.dart';
 import '../../data/model_member_repository.dart';
@@ -133,6 +135,43 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
         TaskContextItem(
             id: 'task_goal', kind: 'task_goal', content: draft.goal),
       ];
+      if (draft.webSearchEnabled) {
+        final query = '${draft.title} ${draft.goal}'.trim();
+        try {
+          final results = await KeenableConnectorRepository()
+              .search(query.length > 300 ? query.substring(0, 300) : query);
+          taskContext.add(TaskContextItem(
+              id: 'web_search',
+              kind: 'web_search',
+              content: buildWebSearchContext(query, results)));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(results.isEmpty
+                    ? '已联网搜索，无结果，成员将如实说明。'
+                    : '已联网搜索，${results.length} 个来源已加入任务上下文：'
+                        '${results.map((r) => r.url).join(' ')}')));
+          }
+        } on KeenableFailure catch (error) {
+          taskContext.add(TaskContextItem(
+              id: 'web_search',
+              kind: 'web_search',
+              content: '【联网搜索失败】${error.message}'
+                  '基于已有知识完成任务，不要编造来源或链接。'));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('联网搜索失败：${error.message}任务继续，成员不编造来源。')));
+          }
+        } catch (_) {
+          taskContext.add(const TaskContextItem(
+              id: 'web_search',
+              kind: 'web_search',
+              content: '【联网搜索失败】未知错误。基于已有知识完成任务，不要编造来源或链接。'));
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('联网搜索失败：未知错误。任务继续，成员不编造来源。')));
+          }
+        }
+      }
       Future<void> onUpdate(TaskExecutionSnapshot progress) async {
         // Persist every state transition, not only the final result. The
         // repository serializes concurrent member updates.
@@ -397,6 +436,7 @@ class _TaskComposerState extends State<_TaskComposer> {
   final _customProhibitions = TextEditingController();
   final _customCollaboration = TextEditingController();
   final List<ChatAttachment> _attachments = [];
+  bool _webSearch = false;
 
   Future<void> _addAttachments() async {
     if (_attachments.length >= maxChatAttachments) {
@@ -486,6 +526,22 @@ class _TaskComposerState extends State<_TaskComposer> {
                 Text('派活时附件随任务发给每位成员：图片按多模态发送，文本文件内容附带并标注文件名。',
                     style: TextStyle(fontSize: 11, color: muted)),
                 const SizedBox(height: 20),
+                Material(
+                  color: Colors.transparent,
+                  child: SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('联网搜索',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: ink)),
+                    subtitle: Text('派活前搜 Keenable，来源链接进上下文。查询会被服务商记录，私密问题慎开。',
+                        style: TextStyle(fontSize: 11, color: muted)),
+                    value: _webSearch,
+                    onChanged: (v) => setState(() => _webSearch = v),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 const FieldLabel('执行方式'),
                 DropdownButtonFormField<String>(
                     initialValue: _mode,
@@ -587,6 +643,8 @@ class _TaskComposerState extends State<_TaskComposer> {
                               mode: _mode,
                               role: _role,
                               roles: [roleDefinition],
+                              attachments: List.of(_attachments),
+                              webSearchEnabled: _webSearch,
                             ));
                       },
                       style: FilledButton.styleFrom(
@@ -616,6 +674,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
   final Map<String, String> _selectedRoles = {};
   bool _loading = true;
   bool _saving = false;
+  late bool _webSearch = widget.draft.webSearchEnabled;
 
   @override
   void initState() {
@@ -743,6 +802,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
       roles: List.unmodifiable(_roles),
       assignments: assignments,
       attachments: widget.draft.attachments,
+      webSearchEnabled: _webSearch,
       status: 'draft',
       schemaVersion: 2,
     );
@@ -781,6 +841,24 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
                             Text(widget.draft.goal,
                                 style: TextStyle(
                                     fontSize: 12, height: 1.55, color: muted)),
+                            Material(
+                              color: Colors.transparent,
+                              child: SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text('联网搜索',
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: ink)),
+                                subtitle: Text(
+                                    '派活前搜 Keenable，来源进上下文。查询会被记录，私密问题慎开。',
+                                    style:
+                                        TextStyle(fontSize: 11, color: muted)),
+                                value: _webSearch,
+                                onChanged: (v) =>
+                                    setState(() => _webSearch = v),
+                              ),
+                            ),
                           ]),
                     ),
                     const SizedBox(height: 20),
@@ -1028,6 +1106,12 @@ class _DraftCardState extends State<_DraftCard> {
             const SizedBox(width: 5),
             Text('成员：${draft.assignments.length} 位',
                 style: TextStyle(fontSize: 10, color: muted)),
+            if (draft.webSearchEnabled) ...[
+              const SizedBox(width: 14),
+              const Icon(CupertinoIcons.globe, size: 13, color: blue),
+              const SizedBox(width: 5),
+              const Text('联网搜索', style: TextStyle(fontSize: 10, color: blue)),
+            ],
           ]),
           if (progress != null) ...[
             const SizedBox(height: 12),

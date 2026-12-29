@@ -25,27 +25,33 @@ class TaskContextResolver {
     required String scope,
     required List<TaskContextItem> available,
   }) {
+    // 'web_search' is user-opted-in per task, so it reaches every role
+    // regardless of context scope.
     final allowedKinds = switch (scope) {
-      'task_only' => const {'task_goal'},
-      'task_and_shared_sources' => const {'task_goal', 'shared_source'},
+      'task_only' => const {'task_goal', 'web_search'},
+      'task_and_shared_sources' =>
+        const {'task_goal', 'shared_source', 'web_search'},
       'task_and_peer_claims' => const {
           'task_goal',
           'shared_source',
-          'peer_claim'
+          'peer_claim',
+          'web_search'
         },
       'task_and_verified_outputs' => const {
           'task_goal',
           'shared_source',
-          'verified_output'
+          'verified_output',
+          'web_search'
         },
       'task_and_all_role_outputs' => const {
           'task_goal',
           'shared_source',
           'peer_claim',
           'verified_output',
-          'role_output'
+          'role_output',
+          'web_search'
         },
-      _ => const {'task_goal'},
+      _ => const {'task_goal', 'web_search'},
     };
     return available
         .where((item) => allowedKinds.contains(item.kind))
