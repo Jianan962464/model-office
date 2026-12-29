@@ -180,19 +180,18 @@ void main() {
     expect(persisted!.messages.last.isError, isTrue);
   });
 
-  testWidgets('member card chat button opens the member single chat',
+  testWidgets('member row has no chat button and tapping it opens the editor',
       (tester) async {
     await tester.pumpWidget(const ModelOfficeApp());
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.text('成员管理'));
     await tester.pumpAndSettle();
-    final chatButton = find.byIcon(CupertinoIcons.chat_bubble_2).first;
-    await tester.ensureVisible(chatButton);
-    await tester.tap(chatButton);
+    expect(find.byIcon(CupertinoIcons.chat_bubble_2), findsNothing);
+    expect(find.text('启用'), findsNothing);
+    await tester.tap(find.text('甲').first);
     await tester.pumpAndSettle();
-    expect(find.text('开始和 甲 对话'), findsOneWidget);
-    expect(find.text('model-a · 主配置'), findsOneWidget);
+    expect(find.text('编辑模型成员'), findsOneWidget);
   });
 
   testWidgets('member edit reuses the editor and keeps the member id',
@@ -202,9 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('成员管理'));
     await tester.pumpAndSettle();
-    final editButton = find.byIcon(CupertinoIcons.pencil).first;
-    await tester.ensureVisible(editButton);
-    await tester.tap(editButton);
+    await tester.tap(find.text('甲').first);
     await tester.pumpAndSettle();
     expect(find.text('编辑模型成员'), findsOneWidget);
 

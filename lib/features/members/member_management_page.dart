@@ -6,7 +6,6 @@ import '../../core/theme/app_theme.dart';
 import '../../data/api_profile_repository.dart';
 import '../../data/conversation_repository.dart';
 import '../../data/model_member_repository.dart';
-import '../conversations/chat_page.dart';
 import '../settings/settings_page.dart' show showRolePresetPicker;
 
 /// Built-in vendor preset: official OpenAI-compatible Base URL plus an
@@ -80,7 +79,6 @@ class MemberManagementPage extends StatefulWidget {
 class _MemberManagementPageState extends State<MemberManagementPage> {
   final _repository = ApiProfileRepository();
   final _memberRepository = ModelMemberRepository();
-  int _section = 0;
   bool _loadingProfiles = true;
   final List<ApiProfileConfig> _profiles = [];
   final List<ModelMemberConfig> _members = [];
@@ -118,8 +116,15 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) =>
-          _ApiProfileEditor(existing: existing, existingKey: existingKey),
+      builder: (sheetContext) => _ApiProfileEditor(
+          existing: existing,
+          existingKey: existingKey,
+          onDelete: existing == null
+              ? null
+              : () {
+                  Navigator.pop(sheetContext);
+                  _deleteProfile(existing);
+                }),
     );
     if (result == null || !mounted) return;
     await _repository.saveProfile(result.profile, result.apiKey);
@@ -137,9 +142,8 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   /// member's single chat and task history stay attached.
   Future<void> _editMember(ModelMemberConfig? existing) async {
     if (_profiles.isEmpty) {
-      setState(() => _section = 1);
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请先添加并测试 API 配置，再创建模型成员。')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先添加 API 配置，再创建成员。')));
       return;
     }
     final existingOverrideKey = existing != null && existing.hasApiKeyOverride
@@ -150,11 +154,17 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _MemberEditor(
+      builder: (sheetContext) => _MemberEditor(
           profiles: _profiles,
           repository: _repository,
           existing: existing,
-          existingOverrideKey: existingOverrideKey),
+          existingOverrideKey: existingOverrideKey,
+          onDelete: existing == null
+              ? null
+              : () {
+                  Navigator.pop(sheetContext);
+                  _deleteMember(existing);
+                }),
     );
     if (result != null && mounted) {
       await _memberRepository.saveMember(result);
@@ -168,14 +178,6 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             content: Text(existing == null ? '模型成员已添加。' : '模型成员已更新。')));
       }
     }
-  }
-
-  Future<void> _openChat(ModelMemberConfig member) async {
-    final conversation = await ConversationRepository()
-        .ensureSingleChat(memberId: member.id, memberName: member.displayName);
-    if (!mounted) return;
-    await Navigator.of(context).push(CupertinoPageRoute(
-        builder: (_) => ChatPage(conversationId: conversation.id)));
   }
 
   Future<void> _toggleMember(ModelMemberConfig member, bool enabled) async {
@@ -242,7 +244,6 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   @override
   Widget build(BuildContext context) {
     AppearanceScope.of(context);
-    final VoidCallback action = _section == 1 ? _addProfile : _addMember;
     return Scaffold(
       backgroundColor: canvas,
       appBar: AppBar(
@@ -251,154 +252,52 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
         title: Text('成员管理',
             style: TextStyle(
                 color: ink, fontSize: 20, fontWeight: FontWeight.w700)),
-        actions: [
-          HeaderIconButton(
-              tooltip: '新增', icon: CupertinoIcons.plus, onPressed: action),
-          const SizedBox(width: 12)
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
-            pageHorizontalPadding, 8, pageHorizontalPadding, pageBottomPadding),
+            pageHorizontalPadding, 4, pageHorizontalPadding, pageBottomPadding),
         children: [
-          const GradientHeader(
-            icon: CupertinoIcons.person_3,
-            title: '模型协作空间',
-            detail: '统一管理成员身份与模型连接。',
+          SectionHeading(
+            '成员',
+            topPadding: 8,
+            trailing: TextButton.icon(
+              onPressed: _addMember,
+              icon: const Icon(CupertinoIcons.plus, size: 15),
+              label: const Text('添加成员'),
+            ),
           ),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-                child: _CountCard(
-                    label: '模型成员',
-                    value: _members.length.toString(),
-                    icon: CupertinoIcons.person_2)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _CountCard(
-                    label: 'API 配置',
-                    value: _profiles.length.toString(),
-                    icon: CupertinoIcons.link)),
-          ]),
-          const SizedBox(height: 22),
-          SegmentedControl(children: [
-            SegmentedTab(
-                label: '全部成员',
-                selected: _section == 0,
-                onTap: () => setState(() => _section = 0)),
-            SegmentedTab(
-                label: 'API 配置',
-                selected: _section == 1,
-                onTap: () => setState(() => _section = 1)),
-            SegmentedTab(
-                label: '模型管理',
-                selected: _section == 2,
-                onTap: () => setState(() => _section = 2)),
-          ]),
-          const SizedBox(height: 18),
           if (_loadingProfiles)
             const Padding(
-                padding: EdgeInsets.all(28),
+                padding: EdgeInsets.symmetric(vertical: 28),
                 child: Center(child: CircularProgressIndicator()))
-          else if (_section == 0) ...[
-            SectionHeading(
-              '模型成员',
-              topPadding: 5,
-              trailing: TextButton.icon(
-                onPressed: _addMember,
-                icon: const Icon(CupertinoIcons.plus, size: 15),
-                label: const Text('添加成员'),
-              ),
-            ),
-            Text('每位成员对应一个模型身份，并拥有独立的持续单聊入口。',
-                style: TextStyle(fontSize: 12, color: muted)),
-            const SizedBox(height: 14),
-            if (_members.isEmpty)
-              const EmptyState(
-                  icon: CupertinoIcons.person_2,
-                  title: '还没有模型成员',
-                  detail: '先添加并测试 API 配置，再创建模型成员。')
-            else
-              ..._members.map((m) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _MemberCard(
-                        member: m,
-                        onChat: () => _openChat(m),
-                        onEdit: () => _editMember(m),
-                        onDelete: () => _deleteMember(m),
-                        onToggle: (v) => _toggleMember(m, v)),
-                  )),
-            SectionHeading(
-              'API 配置',
-              topPadding: 5,
-              trailing: TextButton.icon(
-                onPressed: _addProfile,
-                icon: const Icon(CupertinoIcons.plus, size: 15),
-                label: const Text('添加配置'),
-              ),
-            ),
-            Text('集中保存供应商连接信息，同一份凭证可以供多个成员共享。',
-                style: TextStyle(fontSize: 12, color: muted)),
-            const SizedBox(height: 14),
-            if (_profiles.isEmpty)
-              const EmptyState(
-                  icon: CupertinoIcons.link,
-                  title: '尚未配置 API',
-                  detail: '一个 API 配置可以供多个模型成员共享。')
-            else
-              ..._profiles.map((p) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _ProfileCard(
-                      profile: p,
-                      onTap: () => _editProfile(p),
-                      onDelete: () => _deleteProfile(p)))),
-          ] else if (_section == 1) ...[
-            SectionHeading('API 配置',
-                topPadding: 5,
-                trailing: TextButton.icon(
-                    onPressed: _addProfile,
-                    icon: const Icon(CupertinoIcons.plus, size: 15),
-                    label: const Text('添加配置'))),
-            Text('供应商凭证集中管理，创建成员时可直接复用。',
-                style: TextStyle(fontSize: 12, color: muted)),
-            const SizedBox(height: 14),
-            if (_profiles.isEmpty)
-              const EmptyState(
-                  icon: CupertinoIcons.link,
-                  title: '还没有 API 配置',
-                  detail: '添加供应商、Base URL 和 API Key，并先完成连接测试。')
-            else
-              ..._profiles.map((p) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _ProfileCard(
-                      profile: p,
-                      onTap: () => _editProfile(p),
-                      onDelete: () => _deleteProfile(p)))),
-          ] else ...[
-            SectionHeading('模型成员',
-                topPadding: 5,
-                trailing: TextButton.icon(
-                    onPressed: _addMember,
-                    icon: const Icon(CupertinoIcons.plus, size: 15),
-                    label: const Text('添加成员'))),
-            Text('成员继承共享 API 凭证；每个成员单独选择模型 ID。',
-                style: TextStyle(fontSize: 12, color: muted)),
-            const SizedBox(height: 14),
-            if (_members.isEmpty)
-              const EmptyState(
-                  icon: CupertinoIcons.cube_box,
-                  title: '还没有模型成员',
-                  detail: '选择 API 配置、拉取当前凭证可访问的模型并完成调用测试。')
-            else
-              ..._members.map((m) => Padding(
+          else if (_members.isEmpty)
+            const _CompactEmpty(icon: CupertinoIcons.person_2, text: '还没有成员')
+          else
+            ..._members.map((m) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _MemberCard(
                       member: m,
-                      onChat: () => _openChat(m),
                       onEdit: () => _editMember(m),
-                      onDelete: () => _deleteMember(m),
-                      onToggle: (v) => _toggleMember(m, v)))),
-          ],
+                      onToggle: (v) => _toggleMember(m, v)),
+                )),
+          SectionHeading(
+            'API 配置',
+            topPadding: 26,
+            trailing: TextButton.icon(
+              onPressed: _addProfile,
+              icon: const Icon(CupertinoIcons.plus, size: 15),
+              label: const Text('添加配置'),
+            ),
+          ),
+          if (_loadingProfiles)
+            const SizedBox.shrink()
+          else if (_profiles.isEmpty)
+            const _CompactEmpty(icon: CupertinoIcons.link, text: '还没有 API 配置')
+          else
+            ..._profiles.map((profile) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _ProfileCard(
+                    profile: profile, onTap: () => _editProfile(profile)))),
         ],
       ),
     );
@@ -406,9 +305,10 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 }
 
 class _ApiProfileEditor extends StatefulWidget {
-  const _ApiProfileEditor({this.existing, this.existingKey});
+  const _ApiProfileEditor({this.existing, this.existingKey, this.onDelete});
   final ApiProfileConfig? existing;
   final String? existingKey;
+  final VoidCallback? onDelete;
   @override
   State<_ApiProfileEditor> createState() => _ApiProfileEditorState();
 }
@@ -493,6 +393,8 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
       subtitle:
           '选择预置供应商后填入 API Key 即可保存，也可先测试连接并拉取模型。API Key 明文输入、单独存入 Android 安全存储；清空 Key 保存即删除已存 Key。',
       saveLabel: '保存 API 配置',
+      deleteLabel: widget.existing == null ? null : '删除 API 配置',
+      onDelete: widget.onDelete,
       // A preset fills name, Base URL and default model, so filling only
       // the Key is enough to save; custom vendors still save after a
       // passed connection test (or when editing an existing profile).
@@ -629,11 +531,13 @@ class _MemberEditor extends StatefulWidget {
       {required this.profiles,
       required this.repository,
       this.existing,
-      this.existingOverrideKey});
+      this.existingOverrideKey,
+      this.onDelete});
   final List<ApiProfileConfig> profiles;
   final ApiProfileRepository repository;
   final ModelMemberConfig? existing;
   final String? existingOverrideKey;
+  final VoidCallback? onDelete;
   @override
   State<_MemberEditor> createState() => _MemberEditorState();
 }
@@ -758,6 +662,8 @@ class _MemberEditorState extends State<_MemberEditor> {
           ? '成员与 API 配置分离。拉取到模型、选好即可保存。'
           : '改完直接保存。清空独立 Key 保存即删除已存独立 Key。',
       saveLabel: widget.existing == null ? '保存模型成员' : '保存修改',
+      deleteLabel: widget.existing == null ? null : '删除成员',
+      onDelete: widget.onDelete,
       // Custom name is optional (blank = model name is the identity);
       // saving only needs profile + model ID. Connectivity is tested
       // when the API profile is added, not per member.
@@ -919,11 +825,15 @@ class _EditorSheet extends StatelessWidget {
       required this.children,
       required this.onSave,
       this.saveLabel = '保存',
-      this.saveEnabled = true});
+      this.saveEnabled = true,
+      this.deleteLabel,
+      this.onDelete});
   final String title, subtitle, saveLabel;
   final List<Widget> children;
   final VoidCallback onSave;
   final bool saveEnabled;
+  final String? deleteLabel;
+  final VoidCallback? onDelete;
   @override
   Widget build(BuildContext context) {
     AppearanceScope.of(context);
@@ -971,6 +881,17 @@ class _EditorSheet extends StatelessWidget {
                               borderRadius:
                                   BorderRadius.circular(buttonRadius))),
                       child: Text(saveLabel))),
+              if (deleteLabel != null && onDelete != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                    width: double.infinity,
+                    height: buttonHeight,
+                    child: TextButton(
+                        onPressed: onDelete,
+                        style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFFD9534F)),
+                        child: Text(deleteLabel!))),
+              ],
             ])),
       ),
     );
@@ -1014,72 +935,66 @@ class _StatusLine extends StatelessWidget {
   }
 }
 
-class _CountCard extends StatelessWidget {
-  const _CountCard(
-      {required this.label, required this.value, required this.icon});
-  final String label, value;
+class _CompactEmpty extends StatelessWidget {
+  const _CompactEmpty({required this.icon, required this.text});
   final IconData icon;
+  final String text;
+
   @override
   Widget build(BuildContext context) {
     AppearanceScope.of(context);
-    return Container(
-        height: 76,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-            color: surfaceColor,
-            borderRadius: BorderRadius.circular(cardRadius),
-            border: Border.all(color: line),
-            boxShadow: cardShadow),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            IconBadge(
-                icon: icon,
-                size: 28,
-                iconSize: 14,
-                background: quietTint,
-                foreground: muted),
-            const Spacer(),
-            Text(value,
-                style: TextStyle(
-                    fontSize: 21, fontWeight: FontWeight.w700, color: ink))
-          ]),
-          const Spacer(),
-          Text(label, style: TextStyle(fontSize: 11, color: muted)),
-        ]));
+    return Surface(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      child: Row(children: [
+        Icon(icon, size: 19, color: muted),
+        const SizedBox(width: 10),
+        Text(text, style: TextStyle(fontSize: 13, color: muted)),
+      ]),
+    );
   }
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard(
-      {required this.profile, required this.onTap, required this.onDelete});
+  const _ProfileCard({required this.profile, required this.onTap});
   final ApiProfileConfig profile;
   final VoidCallback onTap;
-  final VoidCallback onDelete;
+
   @override
   Widget build(BuildContext context) {
     AppearanceScope.of(context);
-    return _InfoCard(
-        icon: CupertinoIcons.link,
-        title: profile.name,
-        subtitle:
-            '${profile.vendor} · ${profile.baseUrl}${profile.defaultModel == null ? '' : ' · 默认 ${profile.defaultModel}'}',
-        onTap: onTap,
-        onDelete: onDelete);
+    final detail =
+        '${profile.vendor} · ${profile.baseUrl}${profile.defaultModel == null ? '' : ' · 默认 ${profile.defaultModel}'}';
+    return GestureDetector(
+      onTap: onTap,
+      child: Surface(
+        padding: const EdgeInsets.all(15),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const IconBadge(icon: CupertinoIcons.link, size: 38, iconSize: 18),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(profile.name,
+                  style: TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700, color: ink)),
+              const SizedBox(height: 4),
+              Text(detail,
+                  style: TextStyle(fontSize: 12, height: 1.45, color: muted)),
+            ]),
+          ),
+        ]),
+      ),
+    );
   }
 }
 
 class _MemberCard extends StatelessWidget {
   const _MemberCard(
-      {required this.member,
-      required this.onChat,
-      required this.onEdit,
-      required this.onDelete,
-      required this.onToggle});
+      {required this.member, required this.onEdit, required this.onToggle});
   final ModelMemberConfig member;
-  final VoidCallback onChat;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
   final ValueChanged<bool> onToggle;
+
   @override
   Widget build(BuildContext context) {
     AppearanceScope.of(context);
@@ -1089,85 +1004,35 @@ class _MemberCard extends StatelessWidget {
     ].join(' · ');
     final detail =
         '${member.apiProfileName} · ${member.modelId}${overrides.isEmpty ? '' : ' · $overrides'}';
-    return _InfoCard(
-        icon: CupertinoIcons.cube_box,
-        title: member.displayName,
-        subtitle: detail,
-        onTap: onEdit,
-        actions: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(
-                color: quietTint, borderRadius: BorderRadius.circular(999)),
-            child: Text(member.enabled ? '启用' : '已禁用',
-                style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: member.enabled ? blue : muted)),
-          ),
-          IconButton(
-              tooltip: '和 ${member.displayName} 单聊',
-              onPressed: onChat,
-              icon: const Icon(CupertinoIcons.chat_bubble_2,
-                  size: 19, color: blue)),
-          Switch.adaptive(
-            value: member.enabled,
-            onChanged: onToggle,
-          ),
-          IconButton(
-              tooltip: '编辑成员',
-              onPressed: onEdit,
-              icon: Icon(CupertinoIcons.pencil, size: 17, color: muted)),
-        ],
-        onDelete: onDelete);
-  }
-}
-
-class _InfoCard extends StatelessWidget {
-  const _InfoCard(
-      {required this.icon,
-      required this.title,
-      required this.subtitle,
-      this.onTap,
-      this.actions = const [],
-      this.onDelete});
-  final IconData icon;
-  final String title, subtitle;
-  final VoidCallback? onTap;
-  final List<Widget> actions;
-  final VoidCallback? onDelete;
-  @override
-  Widget build(BuildContext context) {
-    AppearanceScope.of(context);
     return GestureDetector(
-        onTap: onTap,
-        child: Surface(
-          padding: const EdgeInsets.all(15),
-          child: Row(children: [
-            IconBadge(icon: icon, size: 40, iconSize: 19),
+      onTap: onEdit,
+      child: Surface(
+        padding: const EdgeInsets.all(15),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const IconBadge(
+                icon: CupertinoIcons.cube_box, size: 38, iconSize: 18),
             const SizedBox(width: 12),
             Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(title,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: ink)),
-                  const SizedBox(height: 4),
-                  Text(subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10, color: muted)),
-                ])),
-            ...actions,
-            if (onDelete != null)
-              IconButton(
-                  tooltip: '删除',
-                  onPressed: onDelete,
-                  icon: Icon(CupertinoIcons.trash, size: 17, color: muted)),
+              child: Text(member.displayName,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: member.enabled ? ink : muted)),
+            ),
+            Semantics(
+              label: '${member.displayName}启用开关',
+              child: Switch.adaptive(
+                value: member.enabled,
+                onChanged: onToggle,
+              ),
+            ),
           ]),
-        ));
+          const SizedBox(height: 10),
+          Text(detail,
+              style: TextStyle(fontSize: 12, height: 1.45, color: muted)),
+        ]),
+      ),
+    );
   }
 }

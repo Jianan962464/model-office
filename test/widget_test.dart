@@ -17,12 +17,10 @@ Future<void> _openMemberManagement(WidgetTester tester) async {
 
 Future<void> _openAddProfileEditor(WidgetTester tester) async {
   await _openMemberManagement(tester);
-  final apiTab = find.text('API 配置').first;
-  await tester.ensureVisible(apiTab);
-  await tester.tap(apiTab);
-  await tester.pumpAndSettle();
   final addConfig = find.text('添加配置').first;
-  await tester.ensureVisible(addConfig);
+  await tester.scrollUntilVisible(addConfig, 160,
+      scrollable: find.byType(Scrollable).last);
+  await tester.pumpAndSettle();
   await tester.tap(addConfig);
   await tester.pumpAndSettle();
 }
@@ -60,9 +58,62 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('成员管理'));
     await tester.pumpAndSettle();
-    expect(find.text('全部成员'), findsWidgets);
-    expect(find.text('API 配置'), findsWidgets);
-    expect(find.text('模型管理'), findsOneWidget);
+    expect(find.text('成员'), findsOneWidget);
+    expect(find.text('添加成员'), findsOneWidget);
+    expect(find.text('API 配置'), findsOneWidget);
+    expect(find.text('添加配置'), findsOneWidget);
+    expect(find.text('模型协作空间'), findsNothing);
+    expect(find.text('全部成员'), findsNothing);
+    expect(find.text('模型管理'), findsNothing);
+  });
+
+  testWidgets('member management shows full details without duplicate status',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'model_office.api_profiles.v1': jsonEncode([
+        {
+          'id': 'profile-1',
+          'name': 'AMD Token Factory',
+          'vendor': 'AMD Token Factory',
+          'baseUrl': 'https://developer.amd.com.cn/radeon/api/v1',
+          'availableModels': ['Qwen3.8-27B'],
+          'defaultModel': 'Qwen3.8-27B',
+        }
+      ]),
+      'model_office.model_members.v1': jsonEncode([
+        {
+          'id': 'member-1',
+          'name': '002',
+          'modelId': 'Qwen3.8-27B',
+          'apiProfileId': 'profile-1',
+          'apiProfileName': 'AMD Token Factory',
+          'enabled': true,
+        }
+      ]),
+    });
+    await _openMemberManagement(tester);
+    expect(find.text('AMD Token Factory · Qwen3.8-27B'), findsOneWidget);
+    expect(find.text('启用'), findsNothing);
+    expect(find.byType(Switch), findsOneWidget);
+    expect(find.text('单聊'), findsNothing);
+    expect(find.text('编辑'), findsNothing);
+    expect(find.text('删除'), findsNothing);
+    await tester.tap(find.text('002'));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑模型成员'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('删除成员'), 160,
+        scrollable: find
+            .descendant(
+                of: find.byType(BottomSheet), matching: find.byType(Scrollable))
+            .first);
+    expect(find.text('删除成员'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+        find.textContaining('https://developer.amd.com.cn/radeon/api/v1'), 160,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.textContaining('https://developer.amd.com.cn/radeon/api/v1'),
+        findsOneWidget);
   });
 
   testWidgets('task center can save a task draft', (tester) async {
@@ -99,12 +150,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('成员管理'));
     await tester.pumpAndSettle();
-    final apiTab = find.text('API 配置').first;
-    await tester.ensureVisible(apiTab);
-    await tester.tap(apiTab);
-    await tester.pumpAndSettle();
     final addConfig = find.text('添加配置').first;
-    await tester.ensureVisible(addConfig);
+    await tester.scrollUntilVisible(addConfig, 160,
+        scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
     await tester.tap(addConfig);
     await tester.pumpAndSettle();
     final fields = tester
@@ -282,10 +331,6 @@ void main() {
         ]),
       });
       await _openMemberManagement(tester);
-      final apiTab = find.text('API 配置').first;
-      await tester.ensureVisible(apiTab);
-      await tester.tap(apiTab);
-      await tester.pumpAndSettle();
       final card = find.text('旧配置');
       await tester.ensureVisible(card);
       await tester.pumpAndSettle();
