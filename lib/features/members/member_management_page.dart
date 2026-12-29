@@ -1074,13 +1074,23 @@ class _MemberCard extends StatelessWidget {
       if (member.hasApiKeyOverride) '独立 Key'
     ].join(' · ');
     final detail =
-        '${member.modelId} · ${member.apiProfileName}${overrides.isEmpty ? '' : ' · $overrides'}';
+        '${member.apiProfileName} · ${member.modelId}${overrides.isEmpty ? '' : ' · $overrides'}';
     return _InfoCard(
         icon: CupertinoIcons.cube_box,
         title: member.displayName,
-        subtitle: member.enabled ? detail : '已禁用 · $detail',
+        subtitle: detail,
         onTap: onEdit,
         actions: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(
+                color: quietTint, borderRadius: BorderRadius.circular(999)),
+            child: Text(member.enabled ? '启用' : '已禁用',
+                style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: member.enabled ? blue : muted)),
+          ),
           IconButton(
               tooltip: '和 ${member.displayName} 单聊',
               onPressed: onChat,
