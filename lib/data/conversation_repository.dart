@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'storage_guard.dart';
 
 enum ConversationType { single, group }
 
@@ -97,7 +100,11 @@ class ChatMessage {
   bool get isUser => senderId == userSenderId;
   bool get hasQuote => quotedContent != null && quotedContent!.isNotEmpty;
 
-  ChatMessage copyWith({String? senderName, String? quotedSenderName}) =>
+  ChatMessage copyWith(
+          {String? senderName,
+          String? quotedSenderName,
+          List<String>? searchSources,
+          String? searchContext}) =>
       ChatMessage(
         id: id,
         senderId: senderId,
@@ -111,6 +118,8 @@ class ChatMessage {
         quotedSenderId: quotedSenderId,
         quotedSenderName: quotedSenderName ?? this.quotedSenderName,
         quotedContent: quotedContent,
+        searchSources: searchSources ?? this.searchSources,
+        searchContext: searchContext ?? this.searchContext,
       );
 
   Map<String, Object?> toJson() => {
@@ -275,7 +284,7 @@ class ConversationRepository {
 
   /// Serializes read-modify-write cycles so parallel group replies
   /// appending at the same time cannot overwrite each other.
-  Future<void> _writeQueue = Future<void>.value();
+  static Future<void> _writeQueue = Future<void>.value();
   static int _idCounter = 0;
 
   static String newId(String prefix) =>
@@ -285,19 +294,19 @@ class ConversationRepository {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
     if (raw == null || raw.isEmpty) return [];
-    try {
+    return decodeGuarded(prefs, _storageKey, raw, (raw) {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return [];
+      if (decoded is! List) {
+        throw const FormatException('conversations payload is not a list');
+      }
       final conversations = decoded
-          .whereType<Map>()
-          .map((item) => Conversation.fromJson(Map<String, dynamic>.from(item)))
+          .map((item) =>
+              Conversation.fromJson(Map<String, dynamic>.from(item as Map)))
           .toList();
       conversations
           .sort((a, b) => b.updatedAtMillis.compareTo(a.updatedAtMillis));
       return conversations;
-    } catch (_) {
-      return [];
-    }
+    });
   }
 
   Future<Conversation?> loadConversation(String conversationId) async {
@@ -307,7 +316,15 @@ class ConversationRepository {
     return null;
   }
 
+  static Zone? _queueZone;
+
   Future<T> _serialized<T>(Future<T> Function() operation) {
+    // A queue chained in a dead zone (widget-test fake async) would
+    // never drain; start fresh when the zone changes.
+    if (!identical(_queueZone, Zone.current)) {
+      _queueZone = Zone.current;
+      _writeQueue = Future<void>.value();
+    }
     final result = _writeQueue.then((_) => operation());
     _writeQueue = result.then((_) {}, onError: (Object _) {});
     return result;
@@ -315,8 +332,8 @@ class ConversationRepository {
 
   Future<void> _persist(List<Conversation> conversations) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-        _storageKey, jsonEncode(conversations.map((c) => c.toJson()).toList()));
+    await persistGuarded(prefs, _storageKey,
+        jsonEncode(conversations.map((c) => c.toJson()).toList()));
   }
 
   /// The one persistent single chat for a member: returns the existing

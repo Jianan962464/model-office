@@ -20,6 +20,8 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
   final _repo = GitHubConnectorRepository();
   final _tokenController = TextEditingController();
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _searchOpen = false;
 
   bool _loading = true;
   bool _busy = false;
@@ -51,6 +53,7 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
   void dispose() {
     _tokenController.dispose();
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -595,14 +598,33 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
                   ),
                 ],
                 if (_selectedRepo != null && _tree.isNotEmpty) ...[
-                  const SectionHeading('文件'),
-                  TextField(
-                    controller: _searchController,
-                    keyboardType: TextInputType.text,
-                    decoration: appInputDecoration('搜索文件名或路径'),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 10),
+                  SectionHeading('文件',
+                      trailing: HeaderIconButton(
+                        tooltip: _searchOpen ? '收起搜索' : '搜索文件',
+                        icon: CupertinoIcons.search,
+                        onPressed: () {
+                          setState(() {
+                            _searchOpen = !_searchOpen;
+                            if (!_searchOpen) _searchController.clear();
+                          });
+                          if (_searchOpen) {
+                            WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _searchFocus.requestFocus());
+                          } else {
+                            _searchFocus.unfocus();
+                          }
+                        },
+                      )),
+                  if (_searchOpen) ...[
+                    TextField(
+                      controller: _searchController,
+                      focusNode: _searchFocus,
+                      keyboardType: TextInputType.text,
+                      decoration: appInputDecoration('搜索文件名或路径'),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   if (_treeTruncated)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),

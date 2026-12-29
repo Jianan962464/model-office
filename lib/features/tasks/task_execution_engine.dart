@@ -279,7 +279,7 @@ class TaskExecutionEngine {
 
     await publish();
 
-    if (task.mode == '顺序执行') {
+    if (task.mode == TaskExecutionMode.sequential) {
       for (final index in indices) {
         await runAt(index);
       }

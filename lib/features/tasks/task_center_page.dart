@@ -47,8 +47,17 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
   }
 
   Future<void> _loadDrafts() async {
-    final results = await Future.wait(
-        [_repository.loadDrafts(), _executionRepository.loadAllSnapshots()]);
+    final List<Object?> results;
+    try {
+      results = await Future.wait(
+          [_repository.loadDrafts(), _executionRepository.loadAllSnapshots()]);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+      return;
+    }
     if (!mounted) return;
     final drafts = results[0] as List<TaskDraftRecord>;
     final snapshots = results[1] as List<TaskExecutionSnapshot>;
@@ -432,7 +441,7 @@ class _TaskComposer extends StatefulWidget {
 class _TaskComposerState extends State<_TaskComposer> {
   final _title = TextEditingController();
   final _goal = TextEditingController();
-  String _mode = '并行协作';
+  TaskExecutionMode _mode = TaskExecutionMode.parallel;
   String _role = '研究分析';
   final _customResponsibilities = TextEditingController();
   String _customScopeValue = 'task_and_shared_sources';
@@ -549,11 +558,12 @@ class _TaskComposerState extends State<_TaskComposer> {
               ),
               const SizedBox(height: 8),
               const FieldLabel('执行方式'),
-              DropdownButtonFormField<String>(
+              DropdownButtonFormField<TaskExecutionMode>(
                   initialValue: _mode,
                   decoration: appInputDecoration('选择执行方式'),
-                  items: const ['并行协作', '顺序执行']
-                      .map((x) => DropdownMenuItem(value: x, child: Text(x)))
+                  items: TaskExecutionMode.values
+                      .map((x) =>
+                          DropdownMenuItem(value: x, child: Text(x.label)))
                       .toList(),
                   onChanged: (v) => setState(() => _mode = v ?? _mode)),
               const SizedBox(height: 20),
@@ -1106,7 +1116,7 @@ class _DraftCardState extends State<_DraftCard> {
         Row(children: [
           Icon(CupertinoIcons.arrow_2_circlepath, size: 13, color: muted),
           const SizedBox(width: 5),
-          Text(draft.mode, style: TextStyle(fontSize: 10, color: muted)),
+          Text(draft.mode.label, style: TextStyle(fontSize: 10, color: muted)),
           const SizedBox(width: 14),
           Icon(CupertinoIcons.person_crop_circle, size: 13, color: muted),
           const SizedBox(width: 5),

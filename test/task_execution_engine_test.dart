@@ -23,7 +23,7 @@ void main() {
       );
 
   TaskDraftRecord task({
-    String mode = '顺序执行',
+    TaskExecutionMode mode = TaskExecutionMode.sequential,
     List<TaskRoleAssignment>? assignments,
   }) =>
       TaskDraftRecord(
@@ -135,7 +135,7 @@ void main() {
           roleSnapshot: role()),
     ];
     final result = await TaskExecutionEngine().execute(
-      task: task(mode: '并行协作', assignments: assignments),
+      task: task(mode: TaskExecutionMode.parallel, assignments: assignments),
       availableContext: context,
       cancellationToken: TaskExecutionCancellationToken(),
       invokeMember: (
@@ -233,7 +233,7 @@ void main() {
     ];
     final engine = TaskExecutionEngine();
     final first = await engine.execute(
-      task: task(mode: '并行协作', assignments: assignments),
+      task: task(mode: TaskExecutionMode.parallel, assignments: assignments),
       availableContext: context,
       cancellationToken: TaskExecutionCancellationToken(),
       invokeMember: (
@@ -251,7 +251,7 @@ void main() {
 
     final invoked = <String>[];
     final retried = await engine.retryMembers(
-      task: task(mode: '并行协作', assignments: assignments),
+      task: task(mode: TaskExecutionMode.parallel, assignments: assignments),
       previous: first,
       availableContext: context,
       cancellationToken: TaskExecutionCancellationToken(),
@@ -289,7 +289,7 @@ void main() {
     ];
     final engine = TaskExecutionEngine();
     final first = await engine.execute(
-      task: task(mode: '并行协作', assignments: assignments),
+      task: task(mode: TaskExecutionMode.parallel, assignments: assignments),
       availableContext: context,
       cancellationToken: TaskExecutionCancellationToken(),
       invokeMember: (
@@ -306,7 +306,7 @@ void main() {
 
     final invoked = <String>[];
     final retried = await engine.retryMembers(
-      task: task(mode: '并行协作', assignments: assignments),
+      task: task(mode: TaskExecutionMode.parallel, assignments: assignments),
       previous: first,
       memberId: 'm2',
       availableContext: context,

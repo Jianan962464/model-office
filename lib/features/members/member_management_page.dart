@@ -12,6 +12,34 @@ import '../settings/settings_page.dart' show showRolePresetPicker;
 /// optional default model. Selecting a preset fills URL, name (when empty)
 /// and default model; the user only pastes the API Key to save. Fetching
 /// models afterwards corrects the default if it is not in the fetched list.
+
+/// Warns (never blocks) when a Base URL is plain http: keys and
+/// content would travel unencrypted, but a local self-hosted
+/// endpoint may legitimately need it.
+class HttpUrlWarning extends StatelessWidget {
+  const HttpUrlWarning({super.key, required this.url});
+  final String url;
+  @override
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    if (!url.trim().toLowerCase().startsWith('http://')) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(children: [
+        const Icon(CupertinoIcons.exclamationmark_triangle,
+            size: 15, color: Color(0xFFD97706)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text('http 未加密，Key 与内容可能被截获；本地自建服务可用，公网请用 https。',
+              style: TextStyle(fontSize: 11, color: muted)),
+        ),
+      ]),
+    );
+  }
+}
+
 class _VendorPreset {
   const _VendorPreset({required this.baseUrl, this.defaultModel});
   final String baseUrl;
@@ -456,6 +484,7 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
                   _testMessage = null;
                 }),
             decoration: appInputDecoration('https://api.example.com/v1')),
+        HttpUrlWarning(url: _url.text),
         const SizedBox(height: 20),
         const FieldLabel('API Key'),
         TextField(
@@ -783,6 +812,7 @@ class _MemberEditorState extends State<_MemberEditor> {
                           _status = null;
                         }),
                     decoration: appInputDecoration('留空则继承 API 配置')),
+                HttpUrlWarning(url: _baseUrlOverride.text),
                 const SizedBox(height: 14),
                 const FieldLabel('独立 API Key'),
                 TextField(

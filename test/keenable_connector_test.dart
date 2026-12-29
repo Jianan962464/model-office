@@ -159,7 +159,7 @@ void main() {
           id: 't1',
           title: 't',
           goal: 'g',
-          mode: '并行协作',
+          mode: TaskExecutionMode.parallel,
           role: '研究分析',
           webSearchEnabled: true);
       final restored =

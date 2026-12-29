@@ -366,6 +366,84 @@ class HeaderPopupButton<T> extends StatelessWidget {
   }
 }
 
+/// Muse-style capsule grouping several header actions in one pill:
+/// same quiet tint, hairline border and 40pt height as the single
+/// circle, icons side by side inside instead of separate circles.
+class HeaderActionCapsule extends StatelessWidget {
+  const HeaderActionCapsule({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Container(
+      height: headerActionSize,
+      decoration: BoxDecoration(
+        color: quietTint,
+        borderRadius: BorderRadius.circular(pillRadius),
+        border: Border.all(color: line),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+}
+
+/// Plain icon slot inside [HeaderActionCapsule] (no own background).
+class HeaderCapsuleIconButton extends StatelessWidget {
+  const HeaderCapsuleIconButton(
+      {super.key, required this.icon, required this.onPressed, this.tooltip});
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        foregroundColor: ink,
+        fixedSize: const Size(headerActionSize, headerActionSize),
+        minimumSize: const Size(headerActionSize, headerActionSize),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: Icon(icon, size: headerActionIconSize),
+    );
+  }
+}
+
+/// Popup-menu slot inside [HeaderActionCapsule].
+class HeaderCapsulePopupButton<T> extends StatelessWidget {
+  const HeaderCapsulePopupButton(
+      {super.key,
+      required this.icon,
+      required this.itemBuilder,
+      required this.onSelected,
+      this.tooltip});
+  final IconData icon;
+  final PopupMenuItemBuilder<T> itemBuilder;
+  final PopupMenuItemSelected<T> onSelected;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return PopupMenuButton<T>(
+      tooltip: tooltip,
+      onSelected: onSelected,
+      itemBuilder: itemBuilder,
+      padding: EdgeInsets.zero,
+      child: SizedBox(
+        width: headerActionSize,
+        height: headerActionSize,
+        child: Icon(icon, size: headerActionIconSize, color: ink),
+      ),
+    );
+  }
+}
+
 /// Scrollable page with the shared header, 20pt side margins and 36pt
 /// bottom padding. The caller is responsible for the top safe area.
 class PageScaffold extends StatelessWidget {

@@ -250,6 +250,8 @@ void main() {
     // Members without a single chat are offered as entries.
     expect(find.text('开始单聊'), findsOneWidget);
 
+    await tester.tap(find.byIcon(CupertinoIcons.search));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '不存在的词');
     await tester.pumpAndSettle();
     expect(find.text('没有找到匹配会话'), findsOneWidget);

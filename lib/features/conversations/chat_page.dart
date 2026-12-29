@@ -990,33 +990,43 @@ class _ChatPageState extends State<ChatPage> {
               ]),
         actions: [
           if (conversation?.isGroup == true)
-            HeaderIconButton(
-              tooltip: '群设置（角色名）',
-              icon: CupertinoIcons.person_2,
-              onPressed: _busy ? null : _editGroupRoles,
+            HeaderActionCapsule(children: [
+              HeaderCapsuleIconButton(
+                tooltip: '群设置（角色名）',
+                icon: CupertinoIcons.person_2,
+                onPressed: _busy ? null : _editGroupRoles,
+              ),
+              HeaderCapsuleIconButton(
+                tooltip: '主持人总结',
+                icon: CupertinoIcons.doc_text,
+                onPressed: _busy ? null : _pickHost,
+              ),
+              HeaderCapsulePopupButton<String>(
+                tooltip: '会话操作',
+                icon: CupertinoIcons.ellipsis,
+                onSelected: (value) {
+                  if (value == 'clear') _clearMessages();
+                  if (value == 'dissolve') _dissolve();
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'clear', child: Text('删除聊天记录')),
+                  const PopupMenuItem(value: 'dissolve', child: Text('解散群聊')),
+                ],
+              ),
+            ])
+          else
+            HeaderPopupButton<String>(
+              tooltip: '会话操作',
+              icon: CupertinoIcons.ellipsis,
+              onSelected: (value) {
+                if (value == 'clear') _clearMessages();
+                if (value == 'dissolve') _dissolve();
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'clear', child: Text('删除聊天记录')),
+                const PopupMenuItem(value: 'dissolve', child: Text('删除单聊')),
+              ],
             ),
-          const SizedBox(width: 8),
-          if (conversation?.isGroup == true)
-            HeaderIconButton(
-              tooltip: '主持人总结',
-              icon: CupertinoIcons.doc_text,
-              onPressed: _busy ? null : _pickHost,
-            ),
-          const SizedBox(width: 8),
-          HeaderPopupButton<String>(
-            tooltip: '会话操作',
-            icon: CupertinoIcons.ellipsis,
-            onSelected: (value) {
-              if (value == 'clear') _clearMessages();
-              if (value == 'dissolve') _dissolve();
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'clear', child: Text('删除聊天记录')),
-              PopupMenuItem(
-                  value: 'dissolve',
-                  child: Text(conversation?.isGroup == true ? '解散群聊' : '删除单聊')),
-            ],
-          ),
           const SizedBox(width: 12),
         ],
       ),

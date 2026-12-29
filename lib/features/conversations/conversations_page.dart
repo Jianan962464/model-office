@@ -24,6 +24,8 @@ class _ConversationsPageState extends State<ConversationsPage> {
   final _conversations = ConversationRepository();
   final _membersRepository = ModelMemberRepository();
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _searchOpen = false;
   _Filter _filter = _Filter.all;
   List<Conversation> _items = [];
   List<ModelMemberConfig> _members = [];
@@ -44,20 +46,28 @@ class _ConversationsPageState extends State<ConversationsPage> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    final members = await _membersRepository.loadMembers();
-    // Heal stale titles/names from member renames before showing.
-    final items = await _conversations
-        .syncMemberNames({for (final m in members) m.id: m.displayName});
-    if (!mounted) return;
-    setState(() {
-      _items = items;
-      _members = members;
-      _loading = false;
-    });
+    try {
+      final members = await _membersRepository.loadMembers();
+      // Heal stale titles/names from member renames before showing.
+      final items = await _conversations
+          .syncMemberNames({for (final m in members) m.id: m.displayName});
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _members = members;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   String _memberNames(Conversation conversation) {
@@ -285,6 +295,19 @@ class _ConversationsPageState extends State<ConversationsPage> {
     await _load();
   }
 
+  void _toggleSearch() {
+    setState(() {
+      _searchOpen = !_searchOpen;
+      if (!_searchOpen) _search.clear();
+    });
+    if (_searchOpen) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _searchFocus.requestFocus());
+    } else {
+      _searchFocus.unfocus();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     AppearanceScope.of(context);
@@ -301,65 +324,74 @@ class _ConversationsPageState extends State<ConversationsPage> {
                 pageHorizontalPadding, 24, pageHorizontalPadding, 14),
             child: PageHeader(
               title: '会话',
-              action: HeaderPopupButton<String>(
-                tooltip: '新建会话',
-                icon: CupertinoIcons.plus,
-                onSelected: (value) {
-                  if (value == 'group') _createGroup();
-                  if (value == 'single') _pickSingleMember();
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'group', child: Text('新建群聊')),
-                  PopupMenuItem(value: 'single', child: Text('开始单聊')),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
-            child: Container(
-              height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: quietTint,
-                borderRadius: BorderRadius.circular(pillRadius),
-              ),
-              child: Row(children: [
-                Icon(CupertinoIcons.search, size: 17, color: muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    keyboardType: TextInputType.text,
-                    textAlignVertical: TextAlignVertical.center,
-                    style: TextStyle(fontSize: 14, height: 1, color: ink),
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: '搜索成员或会话内容',
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                      hintStyle:
-                          TextStyle(fontSize: 14, height: 1, color: muted),
-                    ),
-                  ),
+              action: HeaderActionCapsule(children: [
+                HeaderCapsuleIconButton(
+                  tooltip: _searchOpen ? '收起搜索' : '搜索',
+                  icon: CupertinoIcons.search,
+                  onPressed: _toggleSearch,
                 ),
-                if (_search.text.isNotEmpty)
-                  IconButton(
-                    onPressed: () {
-                      _search.clear();
-                      setState(() {});
-                    },
-                    icon: Icon(CupertinoIcons.xmark_circle_fill,
-                        size: 16, color: muted),
-                  ),
+                HeaderCapsulePopupButton<String>(
+                  tooltip: '新建会话',
+                  icon: CupertinoIcons.plus,
+                  onSelected: (value) {
+                    if (value == 'group') _createGroup();
+                    if (value == 'single') _pickSingleMember();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'group', child: Text('新建群聊')),
+                    PopupMenuItem(value: 'single', child: Text('开始单聊')),
+                  ],
+                ),
               ]),
             ),
           ),
         ),
+        if (_searchOpen)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  pageHorizontalPadding, 0, pageHorizontalPadding, 12),
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: quietTint,
+                  borderRadius: BorderRadius.circular(pillRadius),
+                ),
+                child: Row(children: [
+                  Icon(CupertinoIcons.search, size: 17, color: muted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _search,
+                      focusNode: _searchFocus,
+                      keyboardType: TextInputType.text,
+                      textAlignVertical: TextAlignVertical.center,
+                      style: TextStyle(fontSize: 14, height: 1, color: ink),
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: '搜索成员或会话内容',
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                        hintStyle:
+                            TextStyle(fontSize: 14, height: 1, color: muted),
+                      ),
+                    ),
+                  ),
+                  if (_search.text.isNotEmpty)
+                    IconButton(
+                      onPressed: () {
+                        _search.clear();
+                        setState(() {});
+                      },
+                      icon: Icon(CupertinoIcons.xmark_circle_fill,
+                          size: 16, color: muted),
+                    ),
+                ]),
+              ),
+            ),
+          ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(

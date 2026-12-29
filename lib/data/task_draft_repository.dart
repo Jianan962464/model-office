@@ -1,8 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'conversation_repository.dart' show ChatAttachment;
+import 'storage_guard.dart';
+
+/// How assigned members run. Stored as the enum name; legacy drafts
+/// stored the Chinese label, which [fromStored] still accepts.
+enum TaskExecutionMode {
+  parallel('并行协作'),
+  sequential('顺序执行');
+
+  const TaskExecutionMode(this.label);
+  final String label;
+
+  static TaskExecutionMode fromStored(Object? value) => switch (value) {
+        'sequential' || '顺序执行' => TaskExecutionMode.sequential,
+        _ => TaskExecutionMode.parallel,
+      };
+}
 
 class TaskRoleDefinition {
   const TaskRoleDefinition({
@@ -97,7 +114,7 @@ class TaskDraftRecord {
   final String id;
   final String title;
   final String goal;
-  final String mode;
+  final TaskExecutionMode mode;
   final String role;
   final List<TaskRoleDefinition> roles;
   final List<TaskRoleAssignment> assignments;
@@ -116,7 +133,7 @@ class TaskDraftRecord {
         'id': id,
         'title': title,
         'goal': goal,
-        'mode': mode,
+        'mode': mode.name,
         'role': role,
         'roles': roles.map((item) => item.toJson()).toList(),
         'assignments': assignments.map((item) => item.toJson()).toList(),
@@ -132,7 +149,7 @@ class TaskDraftRecord {
         id: json['id'] as String,
         title: json['title'] as String,
         goal: json['goal'] as String,
-        mode: json['mode'] as String,
+        mode: TaskExecutionMode.fromStored(json['mode']),
         role: json['role'] as String,
         roles: (json['roles'] as List<dynamic>? ?? const [])
             .whereType<Map>()
@@ -198,41 +215,56 @@ class TaskRolePresets {
 
 class TaskDraftRepository {
   static const _storageKey = 'model_office.task_drafts.v1';
+  static Future<void> _writeQueue = Future<void>.value();
+
+  static Zone? _queueZone;
+
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    // A queue chained in a dead zone (widget-test fake async) would
+    // never drain; start fresh when the zone changes.
+    if (!identical(_queueZone, Zone.current)) {
+      _queueZone = Zone.current;
+      _writeQueue = Future<void>.value();
+    }
+    final result = _writeQueue.then((_) => operation());
+    _writeQueue = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   Future<List<TaskDraftRecord>> loadDrafts() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
     if (raw == null || raw.isEmpty) return [];
-    try {
+    return decodeGuarded(prefs, _storageKey, raw, (raw) {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return [];
+      if (decoded is! List) {
+        throw const FormatException('task drafts payload is not a list');
+      }
       return decoded
-          .whereType<Map>()
           .map((item) =>
-              TaskDraftRecord.fromJson(Map<String, dynamic>.from(item)))
+              TaskDraftRecord.fromJson(Map<String, dynamic>.from(item as Map)))
           .toList();
-    } catch (_) {
-      return [];
-    }
+    });
   }
 
-  Future<void> saveDraft(TaskDraftRecord draft) async {
-    final prefs = await SharedPreferences.getInstance();
-    final drafts = await loadDrafts();
-    final updated = [...drafts.where((item) => item.id != draft.id), draft];
-    await prefs.setString(
-        _storageKey, jsonEncode(updated.map((item) => item.toJson()).toList()));
-  }
+  Future<void> saveDraft(TaskDraftRecord draft) => _serialized(() async {
+        final prefs = await SharedPreferences.getInstance();
+        final drafts = await loadDrafts();
+        final updated = [...drafts.where((item) => item.id != draft.id), draft];
+        await persistGuarded(prefs, _storageKey,
+            jsonEncode(updated.map((item) => item.toJson()).toList()));
+      });
 
-  Future<void> deleteDraft(String draftId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final drafts = await loadDrafts();
-    await prefs.setString(
-      _storageKey,
-      jsonEncode(drafts
-          .where((item) => item.id != draftId)
-          .map((item) => item.toJson())
-          .toList()),
-    );
-  }
+  Future<void> deleteDraft(String draftId) => _serialized(() async {
+        final prefs = await SharedPreferences.getInstance();
+        final drafts = await loadDrafts();
+        await persistGuarded(
+          prefs,
+          _storageKey,
+          jsonEncode(drafts
+              .where((item) => item.id != draftId)
+              .map((item) => item.toJson())
+              .toList()),
+        );
+      });
 }

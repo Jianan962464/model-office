@@ -43,12 +43,21 @@ class _ArchiveViewState extends State<ArchiveView> {
 
   Future<void> _load() async {
     final members = await ModelMemberRepository().loadMembers();
-    final results = await Future.wait([
-      TaskExecutionRepository().loadAllSnapshots(),
-      TaskDraftRepository().loadDrafts(),
-      ConversationRepository()
-          .syncMemberNames({for (final m in members) m.id: m.displayName}),
-    ]);
+    final List<Object?> results;
+    try {
+      results = await Future.wait([
+        TaskExecutionRepository().loadAllSnapshots(),
+        TaskDraftRepository().loadDrafts(),
+        ConversationRepository()
+            .syncMemberNames({for (final m in members) m.id: m.displayName}),
+      ]);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _snapshots = results[0] as List<TaskExecutionSnapshot>;

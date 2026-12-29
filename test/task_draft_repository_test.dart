@@ -14,7 +14,7 @@ void main() {
       id: 'draft-1',
       title: '竞品研究',
       goal: '分析竞争格局与差异化机会。',
-      mode: '并行协作',
+      mode: TaskExecutionMode.parallel,
       role: '研究分析',
     );
     await TaskDraftRepository().saveDraft(draft);
@@ -22,15 +22,23 @@ void main() {
     final restored = await TaskDraftRepository().loadDrafts();
     expect(restored, hasLength(1));
     expect(restored.single.title, '竞品研究');
-    expect(restored.single.mode, '并行协作');
+    expect(restored.single.mode, TaskExecutionMode.parallel);
   });
 
   test('task draft deletion removes the selected draft', () async {
     final repository = TaskDraftRepository();
     const one = TaskDraftRecord(
-        id: 'one', title: '一', goal: '目标一', mode: '并行协作', role: '研究分析');
+        id: 'one',
+        title: '一',
+        goal: '目标一',
+        mode: TaskExecutionMode.parallel,
+        role: '研究分析');
     const two = TaskDraftRecord(
-        id: 'two', title: '二', goal: '目标二', mode: '顺序执行', role: '事实核查');
+        id: 'two',
+        title: '二',
+        goal: '目标二',
+        mode: TaskExecutionMode.sequential,
+        role: '事实核查');
     await repository.saveDraft(one);
     await repository.saveDraft(two);
     await repository.deleteDraft('one');
@@ -62,7 +70,7 @@ void main() {
       id: 'task-role-snapshot',
       title: '风险评估',
       goal: '审查方案。',
-      mode: '并行协作',
+      mode: TaskExecutionMode.parallel,
       role: '风险审查',
       roles: [role],
       assignments: [assignment],

@@ -218,12 +218,21 @@ class _HomeViewState extends State<HomeView> {
   /// merged by time. No seeded entries.
   Future<void> _loadRecent() async {
     final members = await ModelMemberRepository().loadMembers();
-    final results = await Future.wait([
-      ConversationRepository()
-          .syncMemberNames({for (final m in members) m.id: m.displayName}),
-      TaskExecutionRepository().loadAllSnapshots(),
-      TaskDraftRepository().loadDrafts(),
-    ]);
+    final List<Object?> results;
+    try {
+      results = await Future.wait([
+        ConversationRepository()
+            .syncMemberNames({for (final m in members) m.id: m.displayName}),
+        TaskExecutionRepository().loadAllSnapshots(),
+        TaskDraftRepository().loadDrafts(),
+      ]);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loadingRecent = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+      return;
+    }
     if (!mounted) return;
     final conversations = results[0] as List<Conversation>;
     final snapshots = results[1] as List<TaskExecutionSnapshot>;
