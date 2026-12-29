@@ -936,7 +936,7 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
       );
 }
 
-class _DraftCard extends StatelessWidget {
+class _DraftCard extends StatefulWidget {
   const _DraftCard({
     required this.draft,
     required this.onConfigure,
@@ -955,6 +955,21 @@ class _DraftCard extends StatelessWidget {
   final ValueChanged<String> onRetryMember;
   final bool running;
   final TaskExecutionSnapshot? progress;
+
+  @override
+  State<_DraftCard> createState() => _DraftCardState();
+}
+
+class _DraftCardState extends State<_DraftCard> {
+  bool _expanded = false;
+  TaskDraftRecord get draft => widget.draft;
+  VoidCallback get onConfigure => widget.onConfigure;
+  VoidCallback get onRun => widget.onRun;
+  VoidCallback get onCancel => widget.onCancel;
+  VoidCallback get onRetryFailed => widget.onRetryFailed;
+  ValueChanged<String> get onRetryMember => widget.onRetryMember;
+  bool get running => widget.running;
+  TaskExecutionSnapshot? get progress => widget.progress;
 
   String get _badge {
     if (running) return '执行中';
@@ -1041,7 +1056,7 @@ class _DraftCard extends StatelessWidget {
               ),
             ),
           ],
-          if (progress != null) ...[
+          if (progress != null && _expanded) ...[
             const SizedBox(height: 10),
             ...progress!.members.map((member) => Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -1100,6 +1115,12 @@ class _DraftCard extends StatelessWidget {
           ],
           const SizedBox(height: 8),
           Row(children: [
+            if (progress != null)
+              OutlinedButton(
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  style:
+                      OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                  child: Text(_expanded ? '收起' : '查看')),
             TextButton(onPressed: onConfigure, child: const Text('配置角色与成员')),
             const Spacer(),
             if (running)
