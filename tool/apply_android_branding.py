@@ -86,6 +86,9 @@ def apply_branding():
     # embedded base64 in tool/icon_data.py; use verbatim, do not redraw.
     sys.path.insert(0, str(Path(__file__).parent))
     from icon_data import ICON_PNG_BASE64
+    from icon_data2 import ICON_PNG_BASE64 as _ICON2
+    from icon_data3 import ICON_PNG_BASE64 as _ICON3
+    ICON_PNG_BASE64 = {**ICON_PNG_BASE64, **_ICON2, **_ICON3}
 
     for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
         mipmap = root / f"mipmap-{density}"
