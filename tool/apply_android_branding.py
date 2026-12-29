@@ -206,6 +206,9 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import androidx.core.content.FileProvider
+import android.graphics.Color
+import android.os.Bundle
+import androidx.core.view.WindowCompat
 
 // Attachment picker (adapted from the Hanlin app): system SAF document
 // picker, no storage permission. Returns up to 6 items as
@@ -213,6 +216,20 @@ import androidx.core.content.FileProvider
 class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var pendingSaveBytes: ByteArray? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Immersive edge-to-edge from the first frame: transparent
+        // status/navigation bars over the page canvas, no grey strip.
+        // Dart (AnnotatedRegion) owns icon contrast per appearance.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -535,6 +552,69 @@ class MainActivity : FlutterActivity() {
 """
 
 
+def apply_immersive_styles():
+    """Transparent status/navigation bars in the native launch themes,
+    so even the first frame has no grey strip. Dart owns the runtime
+    icon contrast; the themes only seed the correct default."""
+    variants = (
+        # (values dir, light bars, window background = app canvas)
+        ("values", "true", "#F7F8FA"),
+        ("values-night", "false", "#10141C"),
+    )
+    for dirname, light_bars, canvas in variants:
+        styles = Path("android/app/src/main/res") / dirname / "styles.xml"
+        if not styles.exists():
+            if dirname == "values":
+                fail(f"{styles} not found; run flutter create before this script")
+            styles.parent.mkdir(parents=True, exist_ok=True)
+            styles.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <style name="LaunchTheme" '
+                'parent="@android:style/Theme.Black.NoTitleBar">\n'
+                '        <item name="android:windowBackground">'
+                "@drawable/launch_background</item>\n"
+                "    </style>\n"
+                '    <style name="NormalTheme" '
+                'parent="@android:style/Theme.Black.NoTitleBar">\n'
+                '        <item name="android:windowBackground">'
+                "?android:colorBackground</item>\n"
+                "    </style>\n"
+                "</resources>\n",
+                encoding="utf-8",
+            )
+        text = styles.read_text(encoding="utf-8")
+        if "android:statusBarColor" in text:
+            print(f"Immersive bars already in {styles}.")
+            continue
+        items = (
+            '        <item name="android:statusBarColor">'
+            "@android:color/transparent</item>\n"
+            '        <item name="android:navigationBarColor">'
+            "@android:color/transparent</item>\n"
+            f'        <item name="android:windowLightStatusBar">'
+            f"{light_bars}</item>\n"
+            f'        <item name="android:windowLightNavigationBar">'
+            f"{light_bars}</item>\n"
+            '        <item name="android:enforceStatusBarContrast">'
+            "false</item>\n"
+            '        <item name="android:enforceNavigationBarContrast">'
+            "false</item>\n"
+        )
+        text, replaced = re.subn(r"(\s*</style>)", "\n" + items + r"\1", text)
+        if replaced == 0:
+            fail(f"no </style> anchor in {styles}; template changed?")
+        # NormalTheme window background = app canvas (no white flash).
+        text = text.replace(
+            '<item name="android:windowBackground">'
+            "?android:colorBackground</item>",
+            f'<item name="android:windowBackground">{canvas}</item>',
+            1,
+        )
+        styles.write_text(text, encoding="utf-8")
+        print(f"Immersive bars applied to {styles} ({replaced} styles).")
+
+
 def apply_main_activity():
     # flutter create generates MainActivity under the org package; replace
     # it with the attachment-picker version (same package/class name).
@@ -601,6 +681,7 @@ if __name__ == "__main__":
         if not required.exists():
             fail(f"{required} not found; run flutter create before this script")
     apply_branding()
+    apply_immersive_styles()
     apply_main_activity()
     apply_signing()
     print("Hanlin launcher branding applied.")

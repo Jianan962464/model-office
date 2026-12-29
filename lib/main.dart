@@ -5,6 +5,7 @@ import 'features/settings/settings_page.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/theme/app_theme.dart';
@@ -20,6 +21,9 @@ export 'core/theme/app_theme.dart'
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Edge-to-edge: content draws behind transparent status/navigation
+  // bars; SafeArea insets keep content clear of the gesture area.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await loadAppearance();
   runApp(const ModelOfficeApp());
 }
@@ -47,6 +51,14 @@ class ModelOfficeApp extends StatelessWidget {
               GlobalWidgetsLocalizations.delegate,
             ],
             theme: buildAppTheme(brightness),
+            // One immersive overlay style for every route, dialog and
+            // sheet: transparent bars, icon contrast follows the
+            // resolved appearance (light/dark/system).
+            builder: (context, child) =>
+                AnnotatedRegion<SystemUiOverlayStyle>(
+              value: immersiveOverlayStyle(brightness),
+              child: child ?? const SizedBox.shrink(),
+            ),
             home: const AppShell(),
           );
         },
@@ -87,17 +99,6 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       body: SafeArea(
           bottom: false, child: IndexedStack(index: selected, children: pages)),
-      floatingActionButton: selected == 0
-          ? FloatingActionButton.small(
-              heroTag: 'settings',
-              elevation: 0,
-              backgroundColor: surfaceColor,
-              foregroundColor: ink,
-              onPressed: () => Navigator.of(context).push(
-                  CupertinoPageRoute(builder: (_) => const SettingsView())),
-              child: const Icon(Icons.settings_rounded, size: 20),
-            )
-          : null,
       bottomNavigationBar: keyboard
           ? null
           : SafeArea(
@@ -276,6 +277,20 @@ class _HomeViewState extends State<HomeView> {
   @override
   Widget build(BuildContext context) => PageScaffold(
         title: '工作台',
+        // Settings lives in the title row, top-right, aligned with
+        // the title — never floating over content.
+        action: IconButton(
+          tooltip: '设置',
+          onPressed: () => Navigator.of(context).push(
+              CupertinoPageRoute(builder: (_) => const SettingsView())),
+          style: IconButton.styleFrom(
+            backgroundColor: surfaceColor,
+            foregroundColor: ink,
+            shape: CircleBorder(side: BorderSide(color: line)),
+            fixedSize: const Size(40, 40),
+          ),
+          icon: const Icon(Icons.settings_rounded, size: 20),
+        ),
         children: [
           Row(children: [
             _DataCard(

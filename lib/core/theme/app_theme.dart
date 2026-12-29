@@ -35,6 +35,28 @@ String appearanceLabel(ThemeMode mode) => switch (mode) {
     };
 bool get isDarkMode => appBrightness == Brightness.dark;
 
+/// Immersive system bars for the whole app: status bar and navigation
+/// bar fully transparent so the page canvas shows through (no grey
+/// strip), icons flipped for contrast against that canvas, and the
+/// platform contrast scrim disabled so the bars stay truly clear.
+/// Applied app-wide via AnnotatedRegion in the MaterialApp builder
+/// (covers every route, dialog and sheet) and mirrored in the
+/// AppBar theme so AppBar pages keep the same style.
+SystemUiOverlayStyle immersiveOverlayStyle(Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+    statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+    systemStatusBarContrastEnforced: false,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness:
+        dark ? Brightness.light : Brightness.dark,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
 Color get ink => isDarkMode ? const Color(0xFFE8EDF5) : const Color(0xFF17243A);
 Color get muted =>
     isDarkMode ? const Color(0xFF93A1B5) : const Color(0xFF8491A3);
@@ -106,6 +128,9 @@ ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
       backgroundColor: canvas,
       foregroundColor: ink,
       elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      systemOverlayStyle: immersiveOverlayStyle(brightness),
       centerTitle: false,
       titleTextStyle:
           TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
