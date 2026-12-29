@@ -29,7 +29,10 @@ class GitHubConnectorRepository {
 
   Future<({String? repo, String? branch})> loadSelection() async {
     final prefs = await SharedPreferences.getInstance();
-    return (repo: prefs.getString(_repoKey), branch: prefs.getString(_branchKey));
+    return (
+      repo: prefs.getString(_repoKey),
+      branch: prefs.getString(_branchKey)
+    );
   }
 
   Future<void> saveSelection(String repoFullName, String branch) async {
@@ -106,5 +109,9 @@ class GitHubConnectorRepository {
   if (skipped.isNotEmpty) {
     buffer.writeln('未包含（跳过）：${skipped.join('；')}');
   }
-  return (text: buffer.toString(), truncated: truncated, includedFiles: included);
+  return (
+    text: buffer.toString(),
+    truncated: truncated,
+    includedFiles: included
+  );
 }

@@ -20,8 +20,9 @@ class GitHubAccount {
   const GitHubAccount({required this.login, this.name});
   final String login;
   final String? name;
-  String get label =>
-      (name == null || name!.isEmpty || name == login) ? login : '$name（$login）';
+  String get label => (name == null || name!.isEmpty || name == login)
+      ? login
+      : '$name（$login）';
 }
 
 class GitHubRepo {
@@ -77,16 +78,14 @@ class GitHubClient {
   Future<Object?> _get(String pathAndQuery) async {
     final http.Response response;
     try {
-      response = await _client
-          .get(
-            Uri.parse('$_base$pathAndQuery'),
-            headers: {
-              'Authorization': 'Bearer $_token',
-              'Accept': 'application/vnd.github+json',
-              'X-GitHub-Api-Version': '2022-11-28',
-            },
-          )
-          .timeout(const Duration(seconds: 30));
+      response = await _client.get(
+        Uri.parse('$_base$pathAndQuery'),
+        headers: {
+          'Authorization': 'Bearer $_token',
+          'Accept': 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+      ).timeout(const Duration(seconds: 30));
     } catch (_) {
       throw const GitHubFailure('连不上 GitHub，请检查网络后重试。');
     }
@@ -155,8 +154,8 @@ class GitHubClient {
   }
 
   Future<List<String>> listBranches(GitHubRepo repo) async {
-    final data = await _get(
-        '/repos/${repo.owner}/${repo.name}/branches?per_page=100');
+    final data =
+        await _get('/repos/${repo.owner}/${repo.name}/branches?per_page=100');
     if (data is! List) return const [];
     return data
         .whereType<Map>()
@@ -209,8 +208,7 @@ class GitHubClient {
     final encoding = data['encoding'] as String?;
     final content = data['content'] as String?;
     if (encoding != 'base64' || content == null) {
-      throw GitHubFailure(
-          '文件 $path 太大，GitHub 接口不直接返回内容，已跳过。');
+      throw GitHubFailure('文件 $path 太大，GitHub 接口不直接返回内容，已跳过。');
     }
     final bytes = base64Decode(content.replaceAll('\n', ''));
     if (bytes.contains(0)) {

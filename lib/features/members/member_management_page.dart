@@ -241,6 +241,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final VoidCallback action = _section == 1 ? _addProfile : _addMember;
     return Scaffold(
       backgroundColor: canvas,
@@ -251,9 +252,9 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             style: TextStyle(
                 color: ink, fontSize: 20, fontWeight: FontWeight.w700)),
         actions: [
-          IconButton(
-              onPressed: action, icon: Icon(CupertinoIcons.plus, color: ink)),
-          const SizedBox(width: 8)
+          HeaderIconButton(
+              tooltip: '新增', icon: CupertinoIcons.plus, onPressed: action),
+          const SizedBox(width: 12)
         ],
       ),
       body: ListView(
@@ -485,141 +486,142 @@ class _ApiProfileEditorState extends State<_ApiProfileEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => _EditorSheet(
-        title: widget.existing == null ? '添加 API 配置' : '编辑 API 配置',
-        subtitle:
-            '选择预置供应商后填入 API Key 即可保存，也可先测试连接并拉取模型。API Key 明文输入、单独存入 Android 安全存储；清空 Key 保存即删除已存 Key。',
-        saveLabel: '保存 API 配置',
-        // A preset fills name, Base URL and default model, so filling only
-        // the Key is enough to save; custom vendors still save after a
-        // passed connection test (or when editing an existing profile).
-        saveEnabled: _name.text.trim().isNotEmpty &&
-            _url.text.trim().isNotEmpty &&
-            (_testPassed ||
-                widget.existing != null ||
-                (_vendorPresets.containsKey(_vendor) &&
-                    _key.text.trim().isNotEmpty)),
-        onSave: () {
-          final profile = ApiProfileConfig(
-            id: widget.existing?.id ??
-                DateTime.now().microsecondsSinceEpoch.toString(),
-            name: _name.text.trim(),
-            vendor: _vendor,
-            baseUrl: _url.text.trim(),
-            availableModels:
-                _key.text.trim().isEmpty ? const [] : _fetchedModels,
-            defaultModel: _key.text.trim().isEmpty ? null : _defaultModel,
-          );
-          Navigator.pop(context,
-              _ApiProfileDraft(profile: profile, apiKey: _key.text.trim()));
-        },
-        children: [
-          const FieldLabel('供应商类型'),
-          DropdownButtonFormField<String>(
-            initialValue: _vendor,
-            decoration: appInputDecoration('选择供应商'),
-            items: [..._vendorPresets.keys, _customVendor]
-                .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                .toList(),
-            onChanged: (v) => setState(() {
-              _vendor = v ?? _vendor;
-              final preset = _vendorPresets[_vendor];
-              if (preset != null) {
-                _url.text = preset.baseUrl;
-                if (_name.text.trim().isEmpty) _name.text = _vendor;
-                _defaultModel = preset.defaultModel;
-                // Models fetched from the previous vendor no longer apply.
-                _fetchedModels = [];
-              }
-              _testPassed = false;
-              _testMessage = null;
-            }),
-          ),
-          const SizedBox(height: 20),
-          const FieldLabel('配置名称'),
-          TextField(
-              controller: _name,
-              keyboardType: TextInputType.text,
-              onChanged: (_) => setState(() {}),
-              decoration: appInputDecoration('例如：DeepSeek 主账号')),
-          const SizedBox(height: 20),
-          const FieldLabel('Base URL'),
-          TextField(
-              controller: _url,
-              keyboardType: TextInputType.text,
-              onChanged: (_) => setState(() {
-                    _testPassed = false;
-                    _testMessage = null;
-                  }),
-              decoration: appInputDecoration('https://api.example.com/v1')),
-          const SizedBox(height: 20),
-          const FieldLabel('API Key'),
-          TextField(
-            controller: _key,
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return _EditorSheet(
+      title: widget.existing == null ? '添加 API 配置' : '编辑 API 配置',
+      subtitle:
+          '选择预置供应商后填入 API Key 即可保存，也可先测试连接并拉取模型。API Key 明文输入、单独存入 Android 安全存储；清空 Key 保存即删除已存 Key。',
+      saveLabel: '保存 API 配置',
+      // A preset fills name, Base URL and default model, so filling only
+      // the Key is enough to save; custom vendors still save after a
+      // passed connection test (or when editing an existing profile).
+      saveEnabled: _name.text.trim().isNotEmpty &&
+          _url.text.trim().isNotEmpty &&
+          (_testPassed ||
+              widget.existing != null ||
+              (_vendorPresets.containsKey(_vendor) &&
+                  _key.text.trim().isNotEmpty)),
+      onSave: () {
+        final profile = ApiProfileConfig(
+          id: widget.existing?.id ??
+              DateTime.now().microsecondsSinceEpoch.toString(),
+          name: _name.text.trim(),
+          vendor: _vendor,
+          baseUrl: _url.text.trim(),
+          availableModels: _key.text.trim().isEmpty ? const [] : _fetchedModels,
+          defaultModel: _key.text.trim().isEmpty ? null : _defaultModel,
+        );
+        Navigator.pop(context,
+            _ApiProfileDraft(profile: profile, apiKey: _key.text.trim()));
+      },
+      children: [
+        const FieldLabel('供应商类型'),
+        DropdownButtonFormField<String>(
+          initialValue: _vendor,
+          decoration: appInputDecoration('选择供应商'),
+          items: [..._vendorPresets.keys, _customVendor]
+              .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+              .toList(),
+          onChanged: (v) => setState(() {
+            _vendor = v ?? _vendor;
+            final preset = _vendorPresets[_vendor];
+            if (preset != null) {
+              _url.text = preset.baseUrl;
+              if (_name.text.trim().isEmpty) _name.text = _vendor;
+              _defaultModel = preset.defaultModel;
+              // Models fetched from the previous vendor no longer apply.
+              _fetchedModels = [];
+            }
+            _testPassed = false;
+            _testMessage = null;
+          }),
+        ),
+        const SizedBox(height: 20),
+        const FieldLabel('配置名称'),
+        TextField(
+            controller: _name,
+            keyboardType: TextInputType.text,
+            onChanged: (_) => setState(() {}),
+            decoration: appInputDecoration('例如：DeepSeek 主账号')),
+        const SizedBox(height: 20),
+        const FieldLabel('Base URL'),
+        TextField(
+            controller: _url,
             keyboardType: TextInputType.text,
             onChanged: (_) => setState(() {
-              _testPassed = false;
-              _testMessage = null;
-            }),
-            decoration: appInputDecoration('粘贴 API Key').copyWith(
-              suffixIcon: _key.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: '删除 Key（保留供应商）',
-                      onPressed: () => setState(() {
-                            _key.clear();
-                            _testPassed = false;
-                            _fetchedModels = [];
-                            _defaultModel = null;
-                            _testMessage = null;
-                          }),
-                      icon: Icon(CupertinoIcons.trash,
-                          size: 18, color: Color(0xFFD9534F))),
-            ),
+                  _testPassed = false;
+                  _testMessage = null;
+                }),
+            decoration: appInputDecoration('https://api.example.com/v1')),
+        const SizedBox(height: 20),
+        const FieldLabel('API Key'),
+        TextField(
+          controller: _key,
+          keyboardType: TextInputType.text,
+          onChanged: (_) => setState(() {
+            _testPassed = false;
+            _testMessage = null;
+          }),
+          decoration: appInputDecoration('粘贴 API Key').copyWith(
+            suffixIcon: _key.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: '删除 Key（保留供应商）',
+                    onPressed: () => setState(() {
+                          _key.clear();
+                          _testPassed = false;
+                          _fetchedModels = [];
+                          _defaultModel = null;
+                          _testMessage = null;
+                        }),
+                    icon: Icon(CupertinoIcons.trash,
+                        size: 18, color: Color(0xFFD9534F))),
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-              width: double.infinity,
-              height: buttonHeight,
-              child: OutlinedButton(
-                onPressed: _testing ? null : _testConnection,
-                child: _testing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('测试连接并拉取模型'),
-              )),
-          if (_testMessage != null) ...[
-            const SizedBox(height: 10),
-            _StatusLine(success: _testPassed, text: _testMessage!),
-          ],
-          if (_fetchedModels.isEmpty && _defaultModel != null) ...[
-            const SizedBox(height: 14),
-            Text('默认模型：$_defaultModel（测试连接拉取模型后可改选）',
-                style: TextStyle(fontSize: 11, color: muted)),
-          ],
-          if (_fetchedModels.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            FieldLabel('默认模型（共 ${_fetchedModels.length} 个，滑动选择）'),
-            DropdownButtonFormField<String>(
-              initialValue: _defaultModel,
-              isExpanded: true,
-              menuMaxHeight: 320,
-              decoration: appInputDecoration('选择默认模型'),
-              items: _fetchedModels
-                  .map((m) => DropdownMenuItem(
-                      value: m,
-                      child: Text(m, overflow: TextOverflow.ellipsis)))
-                  .toList(),
-              onChanged: (v) => setState(() => _defaultModel = v),
-            ),
-          ],
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+            width: double.infinity,
+            height: buttonHeight,
+            child: OutlinedButton(
+              onPressed: _testing ? null : _testConnection,
+              child: _testing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('测试连接并拉取模型'),
+            )),
+        if (_testMessage != null) ...[
           const SizedBox(height: 10),
-          Text('API Key 明文输入，普通系统键盘，支持剪切板粘贴。拉取到的模型随配置保存，添加成员时可直接选。',
-              style: TextStyle(fontSize: 11, color: muted, height: 1.5)),
+          _StatusLine(success: _testPassed, text: _testMessage!),
         ],
-      );
+        if (_fetchedModels.isEmpty && _defaultModel != null) ...[
+          const SizedBox(height: 14),
+          Text('默认模型：$_defaultModel（测试连接拉取模型后可改选）',
+              style: TextStyle(fontSize: 11, color: muted)),
+        ],
+        if (_fetchedModels.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          FieldLabel('默认模型（共 ${_fetchedModels.length} 个，滑动选择）'),
+          DropdownButtonFormField<String>(
+            initialValue: _defaultModel,
+            isExpanded: true,
+            menuMaxHeight: 320,
+            decoration: appInputDecoration('选择默认模型'),
+            items: _fetchedModels
+                .map((m) => DropdownMenuItem(
+                    value: m, child: Text(m, overflow: TextOverflow.ellipsis)))
+                .toList(),
+            onChanged: (v) => setState(() => _defaultModel = v),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Text('API Key 明文输入，普通系统键盘，支持剪切板粘贴。拉取到的模型随配置保存，添加成员时可直接选。',
+            style: TextStyle(fontSize: 11, color: muted, height: 1.5)),
+      ],
+    );
+  }
 }
 
 class _MemberEditor extends StatefulWidget {
@@ -748,164 +750,166 @@ class _MemberEditorState extends State<_MemberEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => _EditorSheet(
-        title: widget.existing == null ? '添加模型成员' : '编辑模型成员',
-        subtitle: widget.existing == null
-            ? '成员与 API 配置分离。拉取到模型、选好即可保存。'
-            : '改完直接保存。清空独立 Key 保存即删除已存独立 Key。',
-        saveLabel: widget.existing == null ? '保存模型成员' : '保存修改',
-        // Custom name is optional (blank = model name is the identity);
-        // saving only needs profile + model ID. Connectivity is tested
-        // when the API profile is added, not per member.
-        saveEnabled: _model.text.trim().isNotEmpty,
-        onSave: _saveMember,
-        children: [
-          const FieldLabel('自定义名称（可选）'),
-          TextField(
-              controller: _name,
-              keyboardType: TextInputType.text,
-              onChanged: (_) => setState(() {}),
-              decoration: appInputDecoration('例如：001、研究员；留空显示模型名')),
-          const SizedBox(height: 20),
-          const FieldLabel('默认角色定义（可选）'),
-          TextField(
-              controller: _roleDefinition,
-              keyboardType: TextInputType.multiline,
-              minLines: 2,
-              maxLines: 4,
-              decoration: appInputDecoration(
-                  '一段话人设/职责，如：你是严谨的审查员，先查证据再下结论。单聊生效，群聊/任务分配可覆盖')),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () async {
-                final role = await showRolePresetPicker(context);
-                if (role != null && mounted) {
-                  setState(() => _roleDefinition.text = role.definition);
-                }
-              },
-              icon: const Icon(CupertinoIcons.book, size: 15),
-              label: const Text('从角色预置库选'),
-            ),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return _EditorSheet(
+      title: widget.existing == null ? '添加模型成员' : '编辑模型成员',
+      subtitle: widget.existing == null
+          ? '成员与 API 配置分离。拉取到模型、选好即可保存。'
+          : '改完直接保存。清空独立 Key 保存即删除已存独立 Key。',
+      saveLabel: widget.existing == null ? '保存模型成员' : '保存修改',
+      // Custom name is optional (blank = model name is the identity);
+      // saving only needs profile + model ID. Connectivity is tested
+      // when the API profile is added, not per member.
+      saveEnabled: _model.text.trim().isNotEmpty,
+      onSave: _saveMember,
+      children: [
+        const FieldLabel('自定义名称（可选）'),
+        TextField(
+            controller: _name,
+            keyboardType: TextInputType.text,
+            onChanged: (_) => setState(() {}),
+            decoration: appInputDecoration('例如：001、研究员；留空显示模型名')),
+        const SizedBox(height: 20),
+        const FieldLabel('默认角色定义（可选）'),
+        TextField(
+            controller: _roleDefinition,
+            keyboardType: TextInputType.multiline,
+            minLines: 2,
+            maxLines: 4,
+            decoration: appInputDecoration(
+                '一段话人设/职责，如：你是严谨的审查员，先查证据再下结论。单聊生效，群聊/任务分配可覆盖')),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () async {
+              final role = await showRolePresetPicker(context);
+              if (role != null && mounted) {
+                setState(() => _roleDefinition.text = role.definition);
+              }
+            },
+            icon: const Icon(CupertinoIcons.book, size: 15),
+            label: const Text('从角色预置库选'),
           ),
-          const SizedBox(height: 8),
-          const FieldLabel('API 配置'),
+        ),
+        const SizedBox(height: 8),
+        const FieldLabel('API 配置'),
+        DropdownButtonFormField<String>(
+          initialValue: _profileId,
+          decoration: appInputDecoration('选择共享配置'),
+          items: widget.profiles
+              .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+              .toList(),
+          onChanged: (v) => setState(() {
+            _profileId = v ?? _profileId;
+            _availableModels = _selectedProfile.availableModels
+                .map((id) => ModelOption(id: id))
+                .toList();
+            _model.text = _selectedProfile.defaultModel ?? '';
+            _status = null;
+          }),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+            width: double.infinity,
+            height: buttonHeight,
+            child: OutlinedButton.icon(
+              onPressed: _loadingModels ? null : _fetchModels,
+              icon: _loadingModels
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(CupertinoIcons.arrow_down_circle, size: 17),
+              label: const Text('拉取当前 Key 可用模型'),
+            )),
+        if (_availableModels.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          FieldLabel('可用模型（共 ${_availableModels.length} 个，滑动选择）'),
           DropdownButtonFormField<String>(
-            initialValue: _profileId,
-            decoration: appInputDecoration('选择共享配置'),
-            items: widget.profiles
-                .map((p) => DropdownMenuItem(value: p.id, child: Text(p.name)))
+            initialValue: _availableModels.any((m) => m.id == _model.text)
+                ? _model.text
+                : null,
+            isExpanded: true,
+            menuMaxHeight: 320,
+            decoration: appInputDecoration('选择模型'),
+            items: _availableModels
+                .map((model) => DropdownMenuItem(
+                    value: model.id,
+                    child: Text(model.id, overflow: TextOverflow.ellipsis)))
                 .toList(),
             onChanged: (v) => setState(() {
-              _profileId = v ?? _profileId;
-              _availableModels = _selectedProfile.availableModels
-                  .map((id) => ModelOption(id: id))
-                  .toList();
-              _model.text = _selectedProfile.defaultModel ?? '';
+              _model.text = v ?? '';
               _status = null;
             }),
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-              width: double.infinity,
-              height: buttonHeight,
-              child: OutlinedButton.icon(
-                onPressed: _loadingModels ? null : _fetchModels,
-                icon: _loadingModels
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(CupertinoIcons.arrow_down_circle, size: 17),
-                label: const Text('拉取当前 Key 可用模型'),
-              )),
-          if (_availableModels.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            FieldLabel('可用模型（共 ${_availableModels.length} 个，滑动选择）'),
-            DropdownButtonFormField<String>(
-              initialValue: _availableModels.any((m) => m.id == _model.text)
-                  ? _model.text
-                  : null,
-              isExpanded: true,
-              menuMaxHeight: 320,
-              decoration: appInputDecoration('选择模型'),
-              items: _availableModels
-                  .map((model) => DropdownMenuItem(
-                      value: model.id,
-                      child: Text(model.id, overflow: TextOverflow.ellipsis)))
-                  .toList(),
-              onChanged: (v) => setState(() {
-                _model.text = v ?? '';
-                _status = null;
-              }),
-            ),
-          ],
-          const SizedBox(height: 20),
-          const FieldLabel('模型 ID（也可手动填写）'),
-          TextField(
-              controller: _model,
-              keyboardType: TextInputType.text,
-              onChanged: (_) => setState(() {
-                    _status = null;
-                  }),
-              decoration: appInputDecoration('例如：deepseek-chat')),
-          const SizedBox(height: 8),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            // Transparent Material so the tile's ListTile ink is not hidden
-            // by the editor sheet's DecoratedBox background.
-            child: Material(
-              type: MaterialType.transparency,
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(bottom: 10),
-                title: Text('高级设置（可选）',
-                    style: TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
-                subtitle: Text('为该成员单独覆盖 Base URL 或 API Key',
-                    style: TextStyle(fontSize: 11, color: muted)),
-                children: [
-                  const FieldLabel('独立 Base URL'),
-                  TextField(
-                      controller: _baseUrlOverride,
-                      keyboardType: TextInputType.text,
-                      onChanged: (_) => setState(() {
-                            _status = null;
-                          }),
-                      decoration: appInputDecoration('留空则继承 API 配置')),
-                  const SizedBox(height: 14),
-                  const FieldLabel('独立 API Key'),
-                  TextField(
-                      controller: _apiKeyOverride,
-                      keyboardType: TextInputType.text,
-                      onChanged: (_) => setState(() {
-                            _status = null;
-                          }),
-                      decoration: appInputDecoration('留空则继承 API 配置').copyWith(
-                          suffixIcon: _apiKeyOverride.text.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: '删除 Key（保留供应商）',
-                                  onPressed: () => setState(() {
-                                        _apiKeyOverride.clear();
-                                        _status = null;
-                                      }),
-                                  icon: Icon(CupertinoIcons.trash,
-                                      size: 18, color: Color(0xFFD9534F))))),
-                  const SizedBox(height: 8),
-                  Text('独立 API Key 同样保存在 Android 安全存储中，不会写入普通成员资料。',
-                      style:
-                          TextStyle(fontSize: 11, color: muted, height: 1.5)),
-                ],
-              ),
+        ],
+        const SizedBox(height: 20),
+        const FieldLabel('模型 ID（也可手动填写）'),
+        TextField(
+            controller: _model,
+            keyboardType: TextInputType.text,
+            onChanged: (_) => setState(() {
+                  _status = null;
+                }),
+            decoration: appInputDecoration('例如：deepseek-chat')),
+        const SizedBox(height: 8),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          // Transparent Material so the tile's ListTile ink is not hidden
+          // by the editor sheet's DecoratedBox background.
+          child: Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 10),
+              title: Text('高级设置（可选）',
+                  style: TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
+              subtitle: Text('为该成员单独覆盖 Base URL 或 API Key',
+                  style: TextStyle(fontSize: 11, color: muted)),
+              children: [
+                const FieldLabel('独立 Base URL'),
+                TextField(
+                    controller: _baseUrlOverride,
+                    keyboardType: TextInputType.text,
+                    onChanged: (_) => setState(() {
+                          _status = null;
+                        }),
+                    decoration: appInputDecoration('留空则继承 API 配置')),
+                const SizedBox(height: 14),
+                const FieldLabel('独立 API Key'),
+                TextField(
+                    controller: _apiKeyOverride,
+                    keyboardType: TextInputType.text,
+                    onChanged: (_) => setState(() {
+                          _status = null;
+                        }),
+                    decoration: appInputDecoration('留空则继承 API 配置').copyWith(
+                        suffixIcon: _apiKeyOverride.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: '删除 Key（保留供应商）',
+                                onPressed: () => setState(() {
+                                      _apiKeyOverride.clear();
+                                      _status = null;
+                                    }),
+                                icon: Icon(CupertinoIcons.trash,
+                                    size: 18, color: Color(0xFFD9534F))))),
+                const SizedBox(height: 8),
+                Text('独立 API Key 同样保存在 Android 安全存储中，不会写入普通成员资料。',
+                    style: TextStyle(fontSize: 11, color: muted, height: 1.5)),
+              ],
             ),
           ),
-          if (_status != null) ...[
-            const SizedBox(height: 10),
-            _StatusLine(success: _status!.startsWith('已从'), text: _status!),
-          ],
+        ),
+        if (_status != null) ...[
+          const SizedBox(height: 10),
+          _StatusLine(success: _status!.startsWith('已从'), text: _status!),
         ],
-      );
+      ],
+    );
+  }
 }
 
 class _EditorSheet extends StatelessWidget {
@@ -921,53 +925,56 @@ class _EditorSheet extends StatelessWidget {
   final VoidCallback onSave;
   final bool saveEnabled;
   @override
-  Widget build(BuildContext context) => SafeArea(
-        top: false,
-        child: Container(
-          constraints:
-              BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
-          padding: EdgeInsets.fromLTRB(
-              20, 14, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
-          decoration: BoxDecoration(
-              color: canvas,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-          child: SingleChildScrollView(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                Center(
-                    child: Container(
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                            color: line,
-                            borderRadius: BorderRadius.circular(4)))),
-                const SizedBox(height: 25),
-                Text(title,
-                    style: TextStyle(
-                        fontSize: 24, fontWeight: FontWeight.w700, color: ink)),
-                const SizedBox(height: 8),
-                Text(subtitle,
-                    style: TextStyle(fontSize: 13, color: muted, height: 1.5)),
-                const SizedBox(height: 28),
-                ...children,
-                const SizedBox(height: 24),
-                SizedBox(
-                    width: double.infinity,
-                    height: buttonHeight,
-                    child: FilledButton(
-                        onPressed: saveEnabled ? onSave : null,
-                        style: FilledButton.styleFrom(
-                            backgroundColor: ink,
-                            disabledBackgroundColor: const Color(0xFFB9C2D0),
-                            shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(buttonRadius))),
-                        child: Text(saveLabel))),
-              ])),
-        ),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return SafeArea(
+      top: false,
+      child: Container(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
+        padding: EdgeInsets.fromLTRB(
+            20, 14, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
+        decoration: BoxDecoration(
+            color: canvas,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        child: SingleChildScrollView(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+              Center(
+                  child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                          color: line,
+                          borderRadius: BorderRadius.circular(4)))),
+              const SizedBox(height: 25),
+              Text(title,
+                  style: TextStyle(
+                      fontSize: 24, fontWeight: FontWeight.w700, color: ink)),
+              const SizedBox(height: 8),
+              Text(subtitle,
+                  style: TextStyle(fontSize: 13, color: muted, height: 1.5)),
+              const SizedBox(height: 28),
+              ...children,
+              const SizedBox(height: 24),
+              SizedBox(
+                  width: double.infinity,
+                  height: buttonHeight,
+                  child: FilledButton(
+                      onPressed: saveEnabled ? onSave : null,
+                      style: FilledButton.styleFrom(
+                          backgroundColor: ink,
+                          disabledBackgroundColor: quietTint,
+                          shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(buttonRadius))),
+                      child: Text(saveLabel))),
+            ])),
+      ),
+    );
+  }
 }
 
 class _StatusLine extends StatelessWidget {
@@ -975,36 +982,36 @@ class _StatusLine extends StatelessWidget {
   final bool success;
   final String text;
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(
-            color: success
-                ? (isDarkMode
-                    ? const Color(0xFF1D3328)
-                    : const Color(0xFFEAF6EF))
-                : (isDarkMode
-                    ? const Color(0xFF3A2226)
-                    : const Color(0xFFFFF0EF)),
-            borderRadius: BorderRadius.circular(buttonRadius)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(
-              success
-                  ? CupertinoIcons.checkmark_circle_fill
-                  : CupertinoIcons.exclamationmark_circle_fill,
-              size: 15,
-              color:
-                  success ? const Color(0xFF2F8A58) : const Color(0xFFC4514A)),
-          const SizedBox(width: 8),
-          Expanded(
-              child: CopyableText(text,
-                  style: TextStyle(
-                      fontSize: 11,
-                      height: 1.45,
-                      color: success
-                          ? const Color(0xFF276C48)
-                          : const Color(0xFFB34A4A)))),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+          color: success
+              ? (isDarkMode ? const Color(0xFF1D3328) : const Color(0xFFEAF6EF))
+              : (isDarkMode
+                  ? const Color(0xFF3A2226)
+                  : const Color(0xFFFFF0EF)),
+          borderRadius: BorderRadius.circular(buttonRadius)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(
+            success
+                ? CupertinoIcons.checkmark_circle_fill
+                : CupertinoIcons.exclamationmark_circle_fill,
+            size: 15,
+            color: success ? const Color(0xFF2F8A58) : const Color(0xFFC4514A)),
+        const SizedBox(width: 8),
+        Expanded(
+            child: CopyableText(text,
+                style: TextStyle(
+                    fontSize: 11,
+                    height: 1.45,
+                    color: success
+                        ? const Color(0xFF276C48)
+                        : const Color(0xFFB34A4A)))),
+      ]),
+    );
+  }
 }
 
 class _CountCard extends StatelessWidget {
@@ -1013,30 +1020,33 @@ class _CountCard extends StatelessWidget {
   final String label, value;
   final IconData icon;
   @override
-  Widget build(BuildContext context) => Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-          color: surfaceColor,
-          borderRadius: BorderRadius.circular(cardRadius),
-          border: Border.all(color: line),
-          boxShadow: cardShadow),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          IconBadge(
-              icon: icon,
-              size: 28,
-              iconSize: 14,
-              background: quietTint,
-              foreground: muted),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Container(
+        height: 76,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(cardRadius),
+            border: Border.all(color: line),
+            boxShadow: cardShadow),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            IconBadge(
+                icon: icon,
+                size: 28,
+                iconSize: 14,
+                background: quietTint,
+                foreground: muted),
+            const Spacer(),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 21, fontWeight: FontWeight.w700, color: ink))
+          ]),
           const Spacer(),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 21, fontWeight: FontWeight.w700, color: ink))
-        ]),
-        const Spacer(),
-        Text(label, style: TextStyle(fontSize: 11, color: muted)),
-      ]));
+          Text(label, style: TextStyle(fontSize: 11, color: muted)),
+        ]));
+  }
 }
 
 class _ProfileCard extends StatelessWidget {
@@ -1046,13 +1056,16 @@ class _ProfileCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onDelete;
   @override
-  Widget build(BuildContext context) => _InfoCard(
-      icon: CupertinoIcons.link,
-      title: profile.name,
-      subtitle:
-          '${profile.vendor} · ${profile.baseUrl}${profile.defaultModel == null ? '' : ' · 默认 ${profile.defaultModel}'}',
-      onTap: onTap,
-      onDelete: onDelete);
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return _InfoCard(
+        icon: CupertinoIcons.link,
+        title: profile.name,
+        subtitle:
+            '${profile.vendor} · ${profile.baseUrl}${profile.defaultModel == null ? '' : ' · 默认 ${profile.defaultModel}'}',
+        onTap: onTap,
+        onDelete: onDelete);
+  }
 }
 
 class _MemberCard extends StatelessWidget {
@@ -1069,6 +1082,7 @@ class _MemberCard extends StatelessWidget {
   final ValueChanged<bool> onToggle;
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final overrides = [
       if (member.baseUrlOverride != null) '独立 URL',
       if (member.hasApiKeyOverride) '独立 Key'
@@ -1123,32 +1137,37 @@ class _InfoCard extends StatelessWidget {
   final List<Widget> actions;
   final VoidCallback? onDelete;
   @override
-  Widget build(BuildContext context) => GestureDetector(
-      onTap: onTap,
-      child: Surface(
-        padding: const EdgeInsets.all(15),
-        child: Row(children: [
-          IconBadge(icon: icon, size: 40, iconSize: 19),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(title,
-                    style: TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w700, color: ink)),
-                const SizedBox(height: 4),
-                Text(subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, color: muted)),
-              ])),
-          ...actions,
-          if (onDelete != null)
-            IconButton(
-                tooltip: '删除',
-                onPressed: onDelete,
-                icon: Icon(CupertinoIcons.trash, size: 17, color: muted)),
-        ]),
-      ));
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return GestureDetector(
+        onTap: onTap,
+        child: Surface(
+          padding: const EdgeInsets.all(15),
+          child: Row(children: [
+            IconBadge(icon: icon, size: 40, iconSize: 19),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: ink)),
+                  const SizedBox(height: 4),
+                  Text(subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, color: muted)),
+                ])),
+            ...actions,
+            if (onDelete != null)
+              IconButton(
+                  tooltip: '删除',
+                  onPressed: onDelete,
+                  icon: Icon(CupertinoIcons.trash, size: 17, color: muted)),
+          ]),
+        ));
+  }
 }

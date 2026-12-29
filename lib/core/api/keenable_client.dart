@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -29,7 +31,7 @@ class KeenableSearchResult {
 
 class KeenableClient {
   KeenableClient({required String apiKey, http.Client? client})
-      : _apiKey = apiKey.trim(),
+      : _apiKey = apiKey.replaceAll(RegExp(r'\s+'), ''),
         _client = client ?? http.Client();
 
   final String _apiKey;
@@ -53,7 +55,7 @@ class KeenableClient {
             Uri.parse(_endpoint),
             headers: {
               'X-API-Key': _apiKey,
-              'X-Keenable-Title': '翰林院',
+              'X-Keenable-Title': 'Hanlinyuan',
               'Content-Type': 'application/json',
               'Accept': 'application/json',
             },
@@ -65,8 +67,17 @@ class KeenableClient {
             }),
           )
           .timeout(const Duration(seconds: 30));
-    } catch (_) {
-      throw const KeenableFailure('连不上 Keenable 搜索，请检查网络后重试。');
+    } on TimeoutException {
+      throw const KeenableFailure('Keenable 搜索超时（30 秒无响应），请检查网络后重试。');
+    } on SocketException catch (e) {
+      throw KeenableFailure(_socketMessage(e));
+    } on HandshakeException {
+      throw const KeenableFailure('Keenable 安全连接失败（TLS 握手），请检查系统时间与网络代理后重试。');
+    } on http.ClientException catch (e) {
+      throw KeenableFailure(_socketMessageFromText(e.message));
+    } catch (e) {
+      throw KeenableFailure(
+          'Keenable 搜索请求未能发出（${e.runtimeType}），请重试；若反复出现请长按复制错误反馈。');
     }
     Object? decoded;
     try {
@@ -98,6 +109,37 @@ class KeenableClient {
         })
         .where((r) => r.url.isNotEmpty)
         .toList();
+  }
+
+  /// Distinguish the real cause instead of one vague network error:
+  /// missing INTERNET permission, DNS failure, refused/reset, offline.
+  String _socketMessage(SocketException e) {
+    final code = e.osError?.errorCode;
+    final text = '${e.message} ${e.osError?.message ?? ''}';
+    if (code == 13 || text.contains('Permission denied')) {
+      return '应用缺少联网权限（INTERNET），请更新到最新版后重试。';
+    }
+    if (text.contains('Failed host lookup') ||
+        text.contains('No address associated')) {
+      return 'Keenable 域名解析失败，请检查网络/DNS 后重试。';
+    }
+    if (code == 111 || text.contains('Connection refused')) {
+      return 'Keenable 连接被拒绝，请稍后重试或检查代理。';
+    }
+    if (code == 101 || text.contains('Network is unreachable')) {
+      return '当前网络不可达，请检查 Wi-Fi/移动数据后重试。';
+    }
+    return '连不上 Keenable 搜索（${e.osError?.message ?? e.message}），请检查网络后重试。';
+  }
+
+  String _socketMessageFromText(String message) {
+    if (message.contains('Permission denied')) {
+      return '应用缺少联网权限（INTERNET），请更新到最新版后重试。';
+    }
+    if (message.contains('Failed host lookup')) {
+      return 'Keenable 域名解析失败，请检查网络/DNS 后重试。';
+    }
+    return '连不上 Keenable 搜索，请检查网络后重试。';
   }
 
   String _errorMessage(int status, Object? decoded) {

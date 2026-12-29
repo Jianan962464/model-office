@@ -307,116 +307,120 @@ class _TaskCenterPageState extends State<TaskCenterPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: canvas,
-        body: SafeArea(
-            bottom: false,
-            child: CustomScrollView(slivers: [
-              SliverToBoxAdapter(
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Scaffold(
+      backgroundColor: canvas,
+      body: SafeArea(
+          bottom: false,
+          child: CustomScrollView(slivers: [
+            SliverToBoxAdapter(
+                child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  pageHorizontalPadding, 24, pageHorizontalPadding, 22),
+              child: PageHeader(
+                title: '任务',
+                subtitle: '明确目标、分配职责、追踪交付。',
+                action: HeaderIconButton(
+                    tooltip: '新建任务',
+                    icon: CupertinoIcons.plus,
+                    onPressed: _createDraft),
+              ),
+            )),
+            SliverToBoxAdapter(
+                child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  pageHorizontalPadding, 0, pageHorizontalPadding, 0),
+              child: SegmentedControl(children: [
+                SegmentedTab(
+                    label: '全部 ${_filterCount(0)}',
+                    selected: _filter == 0,
+                    onTap: () => setState(() => _filter = 0)),
+                SegmentedTab(
+                    label: '草稿 ${_filterCount(1)}',
+                    selected: _filter == 1,
+                    onTap: () => setState(() => _filter = 1)),
+                SegmentedTab(
+                    label: '执行中 ${_filterCount(2)}',
+                    selected: _filter == 2,
+                    onTap: () => setState(() => _filter = 2)),
+                SegmentedTab(
+                    label: '已完成 ${_filterCount(3)}',
+                    selected: _filter == 3,
+                    onTap: () => setState(() => _filter = 3)),
+              ]),
+            )),
+            SliverToBoxAdapter(
+                child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: pageHorizontalPadding),
+              child: SectionHeading('任务列表',
+                  trailing: Text('${_visibleDrafts.length} 项',
+                      style: TextStyle(fontSize: 11, color: muted))),
+            )),
+            if (_loading)
+              const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()))
+            else if (_visibleDrafts.isNotEmpty)
+              SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 0,
+                      pageHorizontalPadding, pageBottomPadding),
+                  sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final draft = _visibleDrafts[index];
+                      return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _DraftCard(
+                              draft: draft,
+                              onConfigure: () => _openAssignment(draft),
+                              onRun: () => _runTask(draft),
+                              onCancel: () => _cancelTask(draft.id),
+                              onRetryFailed: () =>
+                                  _runTask(draft, retryFailed: true),
+                              onRetryMember: (memberId) =>
+                                  _runTask(draft, retryMemberId: memberId),
+                              running: _runningTaskIds.contains(draft.id),
+                              progress: _taskProgress[draft.id]));
+                    },
+                    childCount: _visibleDrafts.length,
+                  )))
+            else
+              SliverFillRemaining(
+                  hasScrollBody: false,
                   child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    pageHorizontalPadding, 24, pageHorizontalPadding, 22),
-                child: PageHeader(
-                  title: '任务',
-                  subtitle: '明确目标、分配职责、追踪交付。',
-                  action: IconButton(
-                      onPressed: _createDraft,
-                      icon: Icon(CupertinoIcons.plus, color: ink)),
-                ),
-              )),
-              SliverToBoxAdapter(
-                  child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    pageHorizontalPadding, 0, pageHorizontalPadding, 0),
-                child: SegmentedControl(children: [
-                  SegmentedTab(
-                      label: '全部 ${_filterCount(0)}',
-                      selected: _filter == 0,
-                      onTap: () => setState(() => _filter = 0)),
-                  SegmentedTab(
-                      label: '草稿 ${_filterCount(1)}',
-                      selected: _filter == 1,
-                      onTap: () => setState(() => _filter = 1)),
-                  SegmentedTab(
-                      label: '执行中 ${_filterCount(2)}',
-                      selected: _filter == 2,
-                      onTap: () => setState(() => _filter = 2)),
-                  SegmentedTab(
-                      label: '已完成 ${_filterCount(3)}',
-                      selected: _filter == 3,
-                      onTap: () => setState(() => _filter = 3)),
-                ]),
-              )),
-              SliverToBoxAdapter(
-                  child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: pageHorizontalPadding),
-                child: SectionHeading('任务列表',
-                    trailing: Text('${_visibleDrafts.length} 项',
-                        style: TextStyle(fontSize: 11, color: muted))),
-              )),
-              if (_loading)
-                const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: CircularProgressIndicator()))
-              else if (_visibleDrafts.isNotEmpty)
-                SliverPadding(
                     padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 0,
                         pageHorizontalPadding, pageBottomPadding),
-                    sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final draft = _visibleDrafts[index];
-                        return Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _DraftCard(
-                                draft: draft,
-                                onConfigure: () => _openAssignment(draft),
-                                onRun: () => _runTask(draft),
-                                onCancel: () => _cancelTask(draft.id),
-                                onRetryFailed: () =>
-                                    _runTask(draft, retryFailed: true),
-                                onRetryMember: (memberId) =>
-                                    _runTask(draft, retryMemberId: memberId),
-                                running: _runningTaskIds.contains(draft.id),
-                                progress: _taskProgress[draft.id]));
-                      },
-                      childCount: _visibleDrafts.length,
-                    )))
-              else
-                SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(pageHorizontalPadding,
-                          0, pageHorizontalPadding, pageBottomPadding),
-                      child: EmptyState(
-                        icon: CupertinoIcons.checkmark_circle,
-                        title: _filter == 2
-                            ? '暂无执行中的任务'
-                            : _filter == 3
-                                ? '暂无已完成任务'
-                                : '从一个清晰目标开始',
-                        detail: _filter == 2
-                            ? '当前没有正在执行的任务。新建任务草稿并完成成员分配后，即可启动协作。'
-                            : _filter == 3
-                                ? '执行结束的任务（完成、部分完成、失败或取消）会显示在这里，失败成员可直接重试。'
-                                : _filter == 1
-                                    ? '还没有未执行的草稿。新建任务草稿并完成成员分配后，即可启动协作。'
-                                    : '先描述目标与预期产出，再配置成员职责。确认分工后即可启动协作。',
-                        action: _filter < 2
-                            ? OutlinedButton.icon(
-                                onPressed: _createDraft,
-                                icon: const Icon(CupertinoIcons.plus, size: 16),
-                                label: const Text('新建任务草稿'),
-                                style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 18)),
-                              )
-                            : null,
-                      ),
-                    )),
-            ])),
-      );
+                    child: EmptyState(
+                      icon: CupertinoIcons.checkmark_circle,
+                      title: _filter == 2
+                          ? '暂无执行中的任务'
+                          : _filter == 3
+                              ? '暂无已完成任务'
+                              : '从一个清晰目标开始',
+                      detail: _filter == 2
+                          ? '当前没有正在执行的任务。新建任务草稿并完成成员分配后，即可启动协作。'
+                          : _filter == 3
+                              ? '执行结束的任务（完成、部分完成、失败或取消）会显示在这里，失败成员可直接重试。'
+                              : _filter == 1
+                                  ? '还没有未执行的草稿。新建任务草稿并完成成员分配后，即可启动协作。'
+                                  : '先描述目标与预期产出，再配置成员职责。确认分工后即可启动协作。',
+                      action: _filter < 2
+                          ? OutlinedButton.icon(
+                              onPressed: _createDraft,
+                              icon: const Icon(CupertinoIcons.plus, size: 16),
+                              label: const Text('新建任务草稿'),
+                              style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 18)),
+                            )
+                          : null,
+                    ),
+                  )),
+          ])),
+    );
+  }
 }
 
 class _TaskComposer extends StatefulWidget {
@@ -462,201 +466,203 @@ class _TaskComposerState extends State<_TaskComposer> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-        top: false,
-        child: Container(
-          constraints:
-              BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
-          padding: EdgeInsets.fromLTRB(
-              20, 14, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
-          decoration: BoxDecoration(
-              color: canvas,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-          child: SingleChildScrollView(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                Center(
-                    child: Container(
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                            color: line,
-                            borderRadius: BorderRadius.circular(4)))),
-                const SizedBox(height: 22),
-                Text('新建任务草稿',
-                    style: TextStyle(
-                        fontSize: 24, fontWeight: FontWeight.w700, color: ink)),
-                const SizedBox(height: 6),
-                Text('先定义任务目标，成员与任务角色在下一步分配。',
-                    style: TextStyle(fontSize: 12, color: muted)),
-                const SizedBox(height: 22),
-                const FieldLabel('任务名称'),
-                TextField(
-                    controller: _title,
-                    keyboardType: TextInputType.text,
-                    decoration: appInputDecoration('例如：竞品研究与策略评估')),
-                const SizedBox(height: 20),
-                const FieldLabel('任务目标与要求'),
-                TextField(
-                    controller: _goal,
-                    keyboardType: TextInputType.multiline,
-                    minLines: 4,
-                    maxLines: 6,
-                    decoration: appInputDecoration('描述背景、要解决的问题和期望交付物')),
-                const SizedBox(height: 20),
-                const FieldLabel('任务附件（可选，最多 6 个）'),
-                if (_attachments.isNotEmpty) ...[
-                  PendingAttachmentsRow(
-                    attachments: _attachments,
-                    onRemove: (index) =>
-                        setState(() => _attachments.removeAt(index)),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                OutlinedButton.icon(
-                  onPressed: _addAttachments,
-                  icon: const Icon(CupertinoIcons.plus, size: 16),
-                  label: Text(_attachments.isEmpty
-                      ? '添加图片或文件'
-                      : '继续添加（${_attachments.length}/6）'),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return SafeArea(
+      top: false,
+      child: Container(
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .9),
+        padding: EdgeInsets.fromLTRB(
+            20, 14, 20, MediaQuery.viewInsetsOf(context).bottom + 24),
+        decoration: BoxDecoration(
+            color: canvas,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        child: SingleChildScrollView(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+              Center(
+                  child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                          color: line,
+                          borderRadius: BorderRadius.circular(4)))),
+              const SizedBox(height: 22),
+              Text('新建任务草稿',
+                  style: TextStyle(
+                      fontSize: 24, fontWeight: FontWeight.w700, color: ink)),
+              const SizedBox(height: 6),
+              Text('先定义任务目标，成员与任务角色在下一步分配。',
+                  style: TextStyle(fontSize: 12, color: muted)),
+              const SizedBox(height: 22),
+              const FieldLabel('任务名称'),
+              TextField(
+                  controller: _title,
+                  keyboardType: TextInputType.text,
+                  decoration: appInputDecoration('例如：竞品研究与策略评估')),
+              const SizedBox(height: 20),
+              const FieldLabel('任务目标与要求'),
+              TextField(
+                  controller: _goal,
+                  keyboardType: TextInputType.multiline,
+                  minLines: 4,
+                  maxLines: 6,
+                  decoration: appInputDecoration('描述背景、要解决的问题和期望交付物')),
+              const SizedBox(height: 20),
+              const FieldLabel('任务附件（可选，最多 6 个）'),
+              if (_attachments.isNotEmpty) ...[
+                PendingAttachmentsRow(
+                  attachments: _attachments,
+                  onRemove: (index) =>
+                      setState(() => _attachments.removeAt(index)),
                 ),
-                const SizedBox(height: 6),
-                Text('派活时附件随任务发给每位成员：图片按多模态发送，文本文件内容附带并标注文件名。',
-                    style: TextStyle(fontSize: 11, color: muted)),
-                const SizedBox(height: 20),
-                Material(
-                  color: Colors.transparent,
-                  child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('联网搜索',
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: ink)),
-                    subtitle: Text('派活前搜 Keenable，来源链接进上下文。查询会被服务商记录，私密问题慎开。',
-                        style: TextStyle(fontSize: 11, color: muted)),
-                    value: _webSearch,
-                    onChanged: (v) => setState(() => _webSearch = v),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const FieldLabel('执行方式'),
-                DropdownButtonFormField<String>(
-                    initialValue: _mode,
-                    decoration: appInputDecoration('选择执行方式'),
-                    items: const ['并行协作', '顺序执行']
-                        .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-                        .toList(),
-                    onChanged: (v) => setState(() => _mode = v ?? _mode)),
-                const SizedBox(height: 20),
-                const FieldLabel('首个任务角色模板'),
-                DropdownButtonFormField<String>(
-                    initialValue: _role,
-                    decoration: appInputDecoration('选择任务内职责'),
-                    items: [
-                      ...TaskRolePresets.all.map((item) => item.name),
-                      '自定义角色'
-                    ]
-                        .map((x) => DropdownMenuItem(value: x, child: Text(x)))
-                        .toList(),
-                    onChanged: (v) => setState(() => _role = v ?? _role)),
-                if (_role == '自定义角色') ...[
-                  const SizedBox(height: 14),
-                  const FieldLabel('角色职责'),
-                  TextField(
-                      controller: _customResponsibilities,
-                      keyboardType: TextInputType.multiline,
-                      minLines: 2,
-                      maxLines: 4,
-                      decoration: appInputDecoration('说明该角色负责完成什么')),
-                  const SizedBox(height: 12),
-                  const FieldLabel('可查看的上下文范围'),
-                  DropdownButtonFormField<String>(
-                      initialValue: _customScopeValue,
-                      decoration: appInputDecoration('选择允许读取的上下文'),
-                      items: TaskContextResolver.scopes.entries
-                          .map((entry) => DropdownMenuItem(
-                              value: entry.key, child: Text(entry.value)))
-                          .toList(),
-                      onChanged: (value) => setState(() =>
-                          _customScopeValue = value ?? _customScopeValue)),
-                  const SizedBox(height: 12),
-                  const FieldLabel('产出格式'),
-                  TextField(
-                      controller: _customOutput,
-                      keyboardType: TextInputType.text,
-                      decoration: appInputDecoration('例如：结论、证据、风险清单')),
-                  const SizedBox(height: 12),
-                  const FieldLabel('禁止事项'),
-                  TextField(
-                      controller: _customProhibitions,
-                      keyboardType: TextInputType.multiline,
-                      minLines: 2,
-                      maxLines: 3,
-                      decoration: appInputDecoration('明确不能做什么')),
-                  const SizedBox(height: 12),
-                  const FieldLabel('协作规则'),
-                  TextField(
-                      controller: _customCollaboration,
-                      keyboardType: TextInputType.multiline,
-                      minLines: 2,
-                      maxLines: 3,
-                      decoration: appInputDecoration('说明与其他角色如何交接')),
-                ],
                 const SizedBox(height: 10),
-                Text('角色属于任务，不绑定模型成员。角色定义会保存版本快照；成员分配在保存草稿后进行。',
-                    style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
-                const SizedBox(height: 22),
-                SizedBox(
-                    width: double.infinity,
-                    height: buttonHeight,
-                    child: FilledButton(
-                      onPressed: () {
-                        if (_title.text.trim().isEmpty ||
-                            _goal.text.trim().isEmpty) {
-                          return;
-                        }
-                        final roleDefinition = _role == '自定义角色'
-                            ? TaskRoleDefinition(
-                                id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
-                                name: '自定义角色',
-                                responsibilities:
-                                    _customResponsibilities.text.trim(),
-                                contextScope: _customScopeValue,
-                                outputFormat: _customOutput.text.trim(),
-                                prohibitions: _customProhibitions.text.trim(),
-                                collaborationRules:
-                                    _customCollaboration.text.trim(),
-                              )
-                            : TaskRolePresets.all
-                                .firstWhere((item) => item.name == _role);
-                        Navigator.pop(
-                            context,
-                            TaskDraftRecord(
-                              id: DateTime.now()
-                                  .microsecondsSinceEpoch
-                                  .toString(),
-                              title: _title.text.trim(),
-                              goal: _goal.text.trim(),
-                              mode: _mode,
-                              role: _role,
-                              roles: [roleDefinition],
-                              attachments: List.of(_attachments),
-                              webSearchEnabled: _webSearch,
-                            ));
-                      },
-                      style: FilledButton.styleFrom(
-                          backgroundColor: ink,
-                          shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(buttonRadius))),
-                      child: const Text('保存草稿'),
-                    )),
-              ])),
-        ),
-      );
+              ],
+              OutlinedButton.icon(
+                onPressed: _addAttachments,
+                icon: const Icon(CupertinoIcons.plus, size: 16),
+                label: Text(_attachments.isEmpty
+                    ? '添加图片或文件'
+                    : '继续添加（${_attachments.length}/6）'),
+              ),
+              const SizedBox(height: 6),
+              Text('派活时附件随任务发给每位成员：图片按多模态发送，文本文件内容附带并标注文件名。',
+                  style: TextStyle(fontSize: 11, color: muted)),
+              const SizedBox(height: 20),
+              Material(
+                color: Colors.transparent,
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('联网搜索',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: ink)),
+                  subtitle: Text('派活前搜 Keenable，来源链接进上下文。查询会被服务商记录，私密问题慎开。',
+                      style: TextStyle(fontSize: 11, color: muted)),
+                  value: _webSearch,
+                  onChanged: (v) => setState(() => _webSearch = v),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const FieldLabel('执行方式'),
+              DropdownButtonFormField<String>(
+                  initialValue: _mode,
+                  decoration: appInputDecoration('选择执行方式'),
+                  items: const ['并行协作', '顺序执行']
+                      .map((x) => DropdownMenuItem(value: x, child: Text(x)))
+                      .toList(),
+                  onChanged: (v) => setState(() => _mode = v ?? _mode)),
+              const SizedBox(height: 20),
+              const FieldLabel('首个任务角色模板'),
+              DropdownButtonFormField<String>(
+                  initialValue: _role,
+                  decoration: appInputDecoration('选择任务内职责'),
+                  items: [
+                    ...TaskRolePresets.all.map((item) => item.name),
+                    '自定义角色'
+                  ]
+                      .map((x) => DropdownMenuItem(value: x, child: Text(x)))
+                      .toList(),
+                  onChanged: (v) => setState(() => _role = v ?? _role)),
+              if (_role == '自定义角色') ...[
+                const SizedBox(height: 14),
+                const FieldLabel('角色职责'),
+                TextField(
+                    controller: _customResponsibilities,
+                    keyboardType: TextInputType.multiline,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: appInputDecoration('说明该角色负责完成什么')),
+                const SizedBox(height: 12),
+                const FieldLabel('可查看的上下文范围'),
+                DropdownButtonFormField<String>(
+                    initialValue: _customScopeValue,
+                    decoration: appInputDecoration('选择允许读取的上下文'),
+                    items: TaskContextResolver.scopes.entries
+                        .map((entry) => DropdownMenuItem(
+                            value: entry.key, child: Text(entry.value)))
+                        .toList(),
+                    onChanged: (value) => setState(
+                        () => _customScopeValue = value ?? _customScopeValue)),
+                const SizedBox(height: 12),
+                const FieldLabel('产出格式'),
+                TextField(
+                    controller: _customOutput,
+                    keyboardType: TextInputType.text,
+                    decoration: appInputDecoration('例如：结论、证据、风险清单')),
+                const SizedBox(height: 12),
+                const FieldLabel('禁止事项'),
+                TextField(
+                    controller: _customProhibitions,
+                    keyboardType: TextInputType.multiline,
+                    minLines: 2,
+                    maxLines: 3,
+                    decoration: appInputDecoration('明确不能做什么')),
+                const SizedBox(height: 12),
+                const FieldLabel('协作规则'),
+                TextField(
+                    controller: _customCollaboration,
+                    keyboardType: TextInputType.multiline,
+                    minLines: 2,
+                    maxLines: 3,
+                    decoration: appInputDecoration('说明与其他角色如何交接')),
+              ],
+              const SizedBox(height: 10),
+              Text('角色属于任务，不绑定模型成员。角色定义会保存版本快照；成员分配在保存草稿后进行。',
+                  style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
+              const SizedBox(height: 22),
+              SizedBox(
+                  width: double.infinity,
+                  height: buttonHeight,
+                  child: FilledButton(
+                    onPressed: () {
+                      if (_title.text.trim().isEmpty ||
+                          _goal.text.trim().isEmpty) {
+                        return;
+                      }
+                      final roleDefinition = _role == '自定义角色'
+                          ? TaskRoleDefinition(
+                              id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+                              name: '自定义角色',
+                              responsibilities:
+                                  _customResponsibilities.text.trim(),
+                              contextScope: _customScopeValue,
+                              outputFormat: _customOutput.text.trim(),
+                              prohibitions: _customProhibitions.text.trim(),
+                              collaborationRules:
+                                  _customCollaboration.text.trim(),
+                            )
+                          : TaskRolePresets.all
+                              .firstWhere((item) => item.name == _role);
+                      Navigator.pop(
+                          context,
+                          TaskDraftRecord(
+                            id: DateTime.now()
+                                .microsecondsSinceEpoch
+                                .toString(),
+                            title: _title.text.trim(),
+                            goal: _goal.text.trim(),
+                            mode: _mode,
+                            role: _role,
+                            roles: [roleDefinition],
+                            attachments: List.of(_attachments),
+                            webSearchEnabled: _webSearch,
+                          ));
+                    },
+                    style: FilledButton.styleFrom(
+                        backgroundColor: ink,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(buttonRadius))),
+                    child: const Text('保存草稿'),
+                  )),
+            ])),
+      ),
+    );
+  }
 }
 
 class _TaskAssignmentPage extends StatefulWidget {
@@ -812,206 +818,206 @@ class _TaskAssignmentPageState extends State<_TaskAssignmentPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Scaffold(
+      backgroundColor: canvas,
+      appBar: AppBar(
         backgroundColor: canvas,
-        appBar: AppBar(
-          backgroundColor: canvas,
-          foregroundColor: ink,
-          elevation: 0,
-          title: const Text('任务角色与成员',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-        ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 8,
-                    pageHorizontalPadding, pageBottomPadding),
-                children: [
-                    Surface(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(widget.draft.title,
-                                style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: ink)),
-                            const SizedBox(height: 6),
-                            Text(widget.draft.goal,
-                                style: TextStyle(
-                                    fontSize: 12, height: 1.55, color: muted)),
-                            Material(
-                              color: Colors.transparent,
-                              child: SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text('联网搜索',
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: ink)),
-                                subtitle: Text(
-                                    '派活前搜 Keenable，来源进上下文。查询会被记录，私密问题慎开。',
-                                    style:
-                                        TextStyle(fontSize: 11, color: muted)),
-                                value: _webSearch,
-                                onChanged: (v) =>
-                                    setState(() => _webSearch = v),
-                              ),
-                            ),
-                          ]),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(children: [
-                      Expanded(
-                          child: Text('任务内角色定义',
+        foregroundColor: ink,
+        elevation: 0,
+        title: const Text('任务角色与成员',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 8,
+                  pageHorizontalPadding, pageBottomPadding),
+              children: [
+                  Surface(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.draft.title,
                               style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
-                                  color: ink))),
-                      TextButton.icon(
-                          onPressed: () async {
-                            final preset = await showRolePresetPicker(context);
-                            if (preset != null && mounted) {
-                              setState(() => _roles.add(TaskRoleDefinition(
-                                    id: 'preset_${preset.id}_${DateTime.now().microsecondsSinceEpoch}',
-                                    name: preset.name,
-                                    responsibilities: preset.definition,
-                                    contextScope: 'task_and_shared_sources',
-                                    outputFormat: '按角色定义产出',
-                                    prohibitions: '',
-                                    collaborationRules: '',
-                                  )));
-                            }
-                          },
-                          icon: const Icon(CupertinoIcons.book, size: 14),
-                          label: const Text('从预置库选')),
-                      TextButton.icon(
-                          onPressed: _addCustomRole,
-                          icon: const Icon(CupertinoIcons.plus, size: 14),
-                          label: const Text('自定义角色')),
-                    ]),
-                    ..._roles.map((role) => Padding(
-                          padding: const EdgeInsets.only(bottom: 9),
-                          child: Surface(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(role.name,
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: ink)),
-                                  const SizedBox(height: 6),
-                                  Text(role.responsibilities,
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          height: 1.5,
-                                          color: muted)),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                      '上下文：${role.contextScope}  ·  产出：${role.outputFormat}',
-                                      style: TextStyle(
-                                          fontSize: 10, color: muted)),
-                                  if (role.prohibitions.isNotEmpty)
-                                    Text('禁止：${role.prohibitions}',
-                                        style: TextStyle(
-                                            fontSize: 10, color: muted)),
-                                  if (role.collaborationRules.isNotEmpty)
-                                    Text('协作：${role.collaborationRules}',
-                                        style: TextStyle(
-                                            fontSize: 10, color: muted)),
-                                ]),
+                                  color: ink)),
+                          const SizedBox(height: 6),
+                          Text(widget.draft.goal,
+                              style: TextStyle(
+                                  fontSize: 12, height: 1.55, color: muted)),
+                          Material(
+                            color: Colors.transparent,
+                            child: SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text('联网搜索',
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: ink)),
+                              subtitle: Text(
+                                  '派活前搜 Keenable，来源进上下文。查询会被记录，私密问题慎开。',
+                                  style: TextStyle(fontSize: 11, color: muted)),
+                              value: _webSearch,
+                              onChanged: (v) => setState(() => _webSearch = v),
+                            ),
                           ),
-                        )),
-                    const SizedBox(height: 14),
-                    Text('成员分配',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: ink)),
-                    const SizedBox(height: 6),
-                    Text('同一成员在不同任务中可以承担不同角色；保存时会冻结角色定义快照。',
-                        style: TextStyle(fontSize: 11, color: muted)),
-                    const SizedBox(height: 10),
-                    if (_members.isEmpty)
-                      Surface(
-                        padding: EdgeInsets.all(20),
-                        child: Text('尚未添加模型成员。请先前往「设置 → 成员管理」添加成员。',
-                            style: TextStyle(fontSize: 12, color: muted)),
-                      )
-                    else
-                      ..._members.map((member) {
-                        final selectedRole = _selectedRoles[member.id];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Surface(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            child: Column(children: [
-                              CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                value: selectedRole != null,
-                                onChanged: (checked) => setState(() {
-                                  if (checked == true) {
-                                    _selectedRoles[member.id] = _roles.first.id;
-                                  } else {
-                                    _selectedRoles.remove(member.id);
-                                  }
-                                }),
-                                title: Text(member.displayName,
+                        ]),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(children: [
+                    Expanded(
+                        child: Text('任务内角色定义',
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: ink))),
+                    TextButton.icon(
+                        onPressed: () async {
+                          final preset = await showRolePresetPicker(context);
+                          if (preset != null && mounted) {
+                            setState(() => _roles.add(TaskRoleDefinition(
+                                  id: 'preset_${preset.id}_${DateTime.now().microsecondsSinceEpoch}',
+                                  name: preset.name,
+                                  responsibilities: preset.definition,
+                                  contextScope: 'task_and_shared_sources',
+                                  outputFormat: '按角色定义产出',
+                                  prohibitions: '',
+                                  collaborationRules: '',
+                                )));
+                          }
+                        },
+                        icon: const Icon(CupertinoIcons.book, size: 14),
+                        label: const Text('从预置库选')),
+                    TextButton.icon(
+                        onPressed: _addCustomRole,
+                        icon: const Icon(CupertinoIcons.plus, size: 14),
+                        label: const Text('自定义角色')),
+                  ]),
+                  ..._roles.map((role) => Padding(
+                        padding: const EdgeInsets.only(bottom: 9),
+                        child: Surface(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(role.name,
                                     style: TextStyle(
                                         fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.w700,
                                         color: ink)),
-                                subtitle: Text(
-                                    '${member.modelId} · ${member.apiProfileName}',
+                                const SizedBox(height: 6),
+                                Text(role.responsibilities,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        height: 1.5,
+                                        color: muted)),
+                                const SizedBox(height: 8),
+                                Text(
+                                    '上下文：${role.contextScope}  ·  产出：${role.outputFormat}',
                                     style:
                                         TextStyle(fontSize: 10, color: muted)),
-                                activeColor: blue,
-                              ),
-                              if (selectedRole != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                      left: 42, right: 8, bottom: 8),
-                                  child: DropdownButtonFormField<String>(
-                                    initialValue: _roles.any(
-                                            (role) => role.id == selectedRole)
-                                        ? selectedRole
-                                        : _roles.first.id,
-                                    decoration: appInputDecoration('分配任务角色'),
-                                    items: _roles
-                                        .map((role) => DropdownMenuItem(
-                                            value: role.id,
-                                            child: Text(role.name)))
-                                        .toList(),
-                                    onChanged: (value) => setState(() =>
-                                        _selectedRoles[member.id] =
-                                            value ?? _roles.first.id),
-                                  ),
+                                if (role.prohibitions.isNotEmpty)
+                                  Text('禁止：${role.prohibitions}',
+                                      style: TextStyle(
+                                          fontSize: 10, color: muted)),
+                                if (role.collaborationRules.isNotEmpty)
+                                  Text('协作：${role.collaborationRules}',
+                                      style: TextStyle(
+                                          fontSize: 10, color: muted)),
+                              ]),
+                        ),
+                      )),
+                  const SizedBox(height: 14),
+                  Text('成员分配',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: ink)),
+                  const SizedBox(height: 6),
+                  Text('同一成员在不同任务中可以承担不同角色；保存时会冻结角色定义快照。',
+                      style: TextStyle(fontSize: 11, color: muted)),
+                  const SizedBox(height: 10),
+                  if (_members.isEmpty)
+                    Surface(
+                      padding: EdgeInsets.all(20),
+                      child: Text('尚未添加模型成员。请先前往「设置 → 成员管理」添加成员。',
+                          style: TextStyle(fontSize: 12, color: muted)),
+                    )
+                  else
+                    ..._members.map((member) {
+                      final selectedRole = _selectedRoles[member.id];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Surface(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Column(children: [
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              value: selectedRole != null,
+                              onChanged: (checked) => setState(() {
+                                if (checked == true) {
+                                  _selectedRoles[member.id] = _roles.first.id;
+                                } else {
+                                  _selectedRoles.remove(member.id);
+                                }
+                              }),
+                              title: Text(member.displayName,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: ink)),
+                              subtitle: Text(
+                                  '${member.modelId} · ${member.apiProfileName}',
+                                  style: TextStyle(fontSize: 10, color: muted)),
+                              activeColor: blue,
+                            ),
+                            if (selectedRole != null)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                    left: 42, right: 8, bottom: 8),
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: _roles.any(
+                                          (role) => role.id == selectedRole)
+                                      ? selectedRole
+                                      : _roles.first.id,
+                                  decoration: appInputDecoration('分配任务角色'),
+                                  items: _roles
+                                      .map((role) => DropdownMenuItem(
+                                          value: role.id,
+                                          child: Text(role.name)))
+                                      .toList(),
+                                  onChanged: (value) => setState(() =>
+                                      _selectedRoles[member.id] =
+                                          value ?? _roles.first.id),
                                 ),
-                            ]),
-                          ),
-                        );
-                      }),
-                  ]),
-        bottomNavigationBar: SafeArea(
-            child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-              pageHorizontalPadding, 8, pageHorizontalPadding, 14),
-          child: SizedBox(
-              height: buttonHeight,
-              child: FilledButton(
-                onPressed: _saving ? null : _saveAssignments,
-                style: FilledButton.styleFrom(
-                    backgroundColor: ink,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(buttonRadius))),
-                child: Text(_saving ? '保存中…' : '保存角色与成员分配'),
-              )),
-        )),
-      );
+                              ),
+                          ]),
+                        ),
+                      );
+                    }),
+                ]),
+      bottomNavigationBar: SafeArea(
+          child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+            pageHorizontalPadding, 8, pageHorizontalPadding, 14),
+        child: SizedBox(
+            height: buttonHeight,
+            child: FilledButton(
+              onPressed: _saving ? null : _saveAssignments,
+              style: FilledButton.styleFrom(
+                  backgroundColor: ink,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(buttonRadius))),
+              child: Text(_saving ? '保存中…' : '保存角色与成员分配'),
+            )),
+      )),
+    );
+  }
 }
 
 class _DraftCard extends StatefulWidget {
@@ -1070,165 +1076,164 @@ class _DraftCardState extends State<_DraftCard> {
       };
 
   @override
-  Widget build(BuildContext context) => Surface(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-                child: Text(draft.title,
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: ink))),
-            Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                    color: quietTint, borderRadius: BorderRadius.circular(10)),
-                child:
-                    Text(_badge, style: TextStyle(fontSize: 10, color: muted))),
-          ]),
-          const SizedBox(height: 8),
-          Text(draft.goal,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, height: 1.5, color: muted)),
-          if (draft.attachments.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            AttachmentViews(attachments: draft.attachments),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Surface(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+              child: Text(draft.title,
+                  style: TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700, color: ink))),
+          Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                  color: quietTint, borderRadius: BorderRadius.circular(10)),
+              child:
+                  Text(_badge, style: TextStyle(fontSize: 10, color: muted))),
+        ]),
+        const SizedBox(height: 8),
+        Text(draft.goal,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, height: 1.5, color: muted)),
+        if (draft.attachments.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          AttachmentViews(attachments: draft.attachments),
+        ],
+        const SizedBox(height: 12),
+        Row(children: [
+          Icon(CupertinoIcons.arrow_2_circlepath, size: 13, color: muted),
+          const SizedBox(width: 5),
+          Text(draft.mode, style: TextStyle(fontSize: 10, color: muted)),
+          const SizedBox(width: 14),
+          Icon(CupertinoIcons.person_crop_circle, size: 13, color: muted),
+          const SizedBox(width: 5),
+          Text('成员：${draft.assignments.length} 位',
+              style: TextStyle(fontSize: 10, color: muted)),
+          if (draft.webSearchEnabled) ...[
+            const SizedBox(width: 14),
+            const Icon(CupertinoIcons.globe, size: 13, color: blue),
+            const SizedBox(width: 5),
+            const Text('联网搜索', style: TextStyle(fontSize: 10, color: blue)),
           ],
+        ]),
+        if (progress != null) ...[
           const SizedBox(height: 12),
           Row(children: [
-            Icon(CupertinoIcons.arrow_2_circlepath, size: 13, color: muted),
-            const SizedBox(width: 5),
-            Text(draft.mode, style: TextStyle(fontSize: 10, color: muted)),
-            const SizedBox(width: 14),
-            Icon(CupertinoIcons.person_crop_circle, size: 13, color: muted),
-            const SizedBox(width: 5),
-            Text('成员：${draft.assignments.length} 位',
-                style: TextStyle(fontSize: 10, color: muted)),
-            if (draft.webSearchEnabled) ...[
-              const SizedBox(width: 14),
-              const Icon(CupertinoIcons.globe, size: 13, color: blue),
-              const SizedBox(width: 5),
-              const Text('联网搜索', style: TextStyle(fontSize: 10, color: blue)),
-            ],
-          ]),
-          if (progress != null) ...[
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: Text(
-                  '已完成 ${progress!.completedCount} / ${progress!.members.length}',
-                  style: TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w600, color: ink),
-                ),
-              ),
-              Text('失败 ${progress!.failedCount}',
-                  style: TextStyle(fontSize: 10, color: muted)),
-            ]),
-            const SizedBox(height: 7),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: progress!.members.isEmpty
-                    ? 0
-                    : (progress!.completedCount + progress!.failedCount) /
-                        progress!.members.length,
-                minHeight: 5,
-                backgroundColor: quietTint,
-                valueColor: const AlwaysStoppedAnimation<Color>(blue),
+            Expanded(
+              child: Text(
+                '已完成 ${progress!.completedCount} / ${progress!.members.length}',
+                style: TextStyle(
+                    fontSize: 11, fontWeight: FontWeight.w600, color: ink),
               ),
             ),
-          ],
-          if (progress != null && _expanded) ...[
-            const SizedBox(height: 10),
-            ...progress!.members.map((member) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: switch (member.status) {
-                                TaskMemberRunStatus.completed =>
-                                  const Color(0xFF3FAE6A),
-                                TaskMemberRunStatus.failed =>
-                                  const Color(0xFFD95D55),
-                                TaskMemberRunStatus.running =>
-                                  const Color(0xFFE8A13D),
-                                _ => const Color(0xFFC3CBD8),
-                              },
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                    '${member.assignment.memberName} · ${_memberStatus(member.status)}',
-                                    style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: ink)),
-                                if (member.error != null)
-                                  CopyableText(member.error!,
-                                      style: const TextStyle(
-                                          fontSize: 11,
-                                          height: 1.45,
-                                          color: Color(0xFFB34A4A))),
-                              ]),
-                        ),
-                        if (!running &&
-                            member.status == TaskMemberRunStatus.failed)
-                          IconButton(
-                            tooltip: '重试 ${member.assignment.memberName}',
-                            onPressed: () =>
-                                onRetryMember(member.assignment.memberId),
-                            icon: const Icon(CupertinoIcons.arrow_clockwise,
-                                size: 17, color: blue),
-                          ),
-                      ]),
-                )),
-          ],
-          const SizedBox(height: 8),
-          Row(children: [
-            if (progress != null)
-              OutlinedButton(
-                  onPressed: () => setState(() => _expanded = !_expanded),
-                  style:
-                      OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                  child: Text(_expanded ? '收起' : '查看')),
-            TextButton(onPressed: onConfigure, child: const Text('配置角色与成员')),
-            const Spacer(),
-            if (running)
-              OutlinedButton(
-                  onPressed: onCancel,
-                  style:
-                      OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
-                  child: const Text('取消任务'))
-            else ...[
-              if ((progress?.failedCount ?? 0) > 0) ...[
-                OutlinedButton(
-                    onPressed: onRetryFailed,
-                    style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 40)),
-                    child: Text('重试失败成员 (${progress!.failedCount})')),
-                const SizedBox(width: 8),
-              ],
-              FilledButton(
-                  onPressed: onRun,
-                  style: FilledButton.styleFrom(
-                      backgroundColor: ink, minimumSize: const Size(0, 40)),
-                  child: Text(progress == null ? '启动任务' : '重新执行')),
-            ],
+            Text('失败 ${progress!.failedCount}',
+                style: TextStyle(fontSize: 10, color: muted)),
           ]),
+          const SizedBox(height: 7),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: progress!.members.isEmpty
+                  ? 0
+                  : (progress!.completedCount + progress!.failedCount) /
+                      progress!.members.length,
+              minHeight: 5,
+              backgroundColor: quietTint,
+              valueColor: const AlwaysStoppedAnimation<Color>(blue),
+            ),
+          ),
+        ],
+        if (progress != null && _expanded) ...[
+          const SizedBox(height: 10),
+          ...progress!.members.map((member) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: switch (member.status) {
+                              TaskMemberRunStatus.completed =>
+                                const Color(0xFF3FAE6A),
+                              TaskMemberRunStatus.failed =>
+                                const Color(0xFFD95D55),
+                              TaskMemberRunStatus.running =>
+                                const Color(0xFFE8A13D),
+                              _ => const Color(0xFFC3CBD8),
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                  '${member.assignment.memberName} · ${_memberStatus(member.status)}',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: ink)),
+                              if (member.error != null)
+                                CopyableText(member.error!,
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        height: 1.45,
+                                        color: Color(0xFFB34A4A))),
+                            ]),
+                      ),
+                      if (!running &&
+                          member.status == TaskMemberRunStatus.failed)
+                        IconButton(
+                          tooltip: '重试 ${member.assignment.memberName}',
+                          onPressed: () =>
+                              onRetryMember(member.assignment.memberId),
+                          icon: const Icon(CupertinoIcons.arrow_clockwise,
+                              size: 17, color: blue),
+                        ),
+                    ]),
+              )),
+        ],
+        const SizedBox(height: 8),
+        Row(children: [
+          if (progress != null)
+            OutlinedButton(
+                onPressed: () => setState(() => _expanded = !_expanded),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                child: Text(_expanded ? '收起' : '查看')),
+          TextButton(onPressed: onConfigure, child: const Text('配置角色与成员')),
+          const Spacer(),
+          if (running)
+            OutlinedButton(
+                onPressed: onCancel,
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                child: const Text('取消任务'))
+          else ...[
+            if ((progress?.failedCount ?? 0) > 0) ...[
+              OutlinedButton(
+                  onPressed: onRetryFailed,
+                  style:
+                      OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                  child: Text('重试失败成员 (${progress!.failedCount})')),
+              const SizedBox(width: 8),
+            ],
+            FilledButton(
+                onPressed: onRun,
+                style: FilledButton.styleFrom(
+                    backgroundColor: ink, minimumSize: const Size(0, 40)),
+                child: Text(progress == null ? '启动任务' : '重新执行')),
+          ],
         ]),
-      );
+      ]),
+    );
+  }
 }

@@ -459,7 +459,7 @@ class _ChatPageState extends State<ChatPage> {
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: surfaceColor,
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: const [
                   BoxShadow(
@@ -913,6 +913,7 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final conversation = _conversation;
     final roster = _roster;
     final title = conversation?.title ?? '会话';
@@ -989,27 +990,22 @@ class _ChatPageState extends State<ChatPage> {
               ]),
         actions: [
           if (conversation?.isGroup == true)
-            IconButton(
+            HeaderIconButton(
               tooltip: '群设置（角色名）',
+              icon: CupertinoIcons.person_2,
               onPressed: _busy ? null : _editGroupRoles,
-              style: IconButton.styleFrom(
-                  backgroundColor: _inputFill, shape: const CircleBorder()),
-              icon: const Icon(CupertinoIcons.person_2, size: 18),
             ),
+          const SizedBox(width: 8),
           if (conversation?.isGroup == true)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: IconButton(
-                tooltip: '主持人总结',
-                onPressed: _busy ? null : _pickHost,
-                style: IconButton.styleFrom(
-                    backgroundColor: _inputFill, shape: const CircleBorder()),
-                icon: const Icon(CupertinoIcons.doc_text, size: 19),
-              ),
+            HeaderIconButton(
+              tooltip: '主持人总结',
+              icon: CupertinoIcons.doc_text,
+              onPressed: _busy ? null : _pickHost,
             ),
-          PopupMenuButton<String>(
+          const SizedBox(width: 8),
+          HeaderPopupButton<String>(
             tooltip: '会话操作',
-            icon: Icon(CupertinoIcons.ellipsis_circle, size: 20, color: ink),
+            icon: CupertinoIcons.ellipsis,
             onSelected: (value) {
               if (value == 'clear') _clearMessages();
               if (value == 'dissolve') _dissolve();
@@ -1021,7 +1017,7 @@ class _ChatPageState extends State<ChatPage> {
                   child: Text(conversation?.isGroup == true ? '解散群聊' : '删除单聊')),
             ],
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 12),
         ],
       ),
       body: _loading
@@ -1060,7 +1056,7 @@ class _ChatPageState extends State<ChatPage> {
                   ? '@ 成员指定回复，不 @ 全员并行回复'
                   : '历史保存在本机 · 长按消息可复制或引用',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11, color: Color(0xFFB4BCC8)),
+              style: TextStyle(fontSize: 11, color: muted),
             ),
           ]),
         ),
@@ -1219,8 +1215,7 @@ class _ChatPageState extends State<ChatPage> {
                         : conversation.isGroup
                             ? '发消息，@成员 指定回复'
                             : '发消息给 ${conversation.title}',
-                    hintStyle:
-                        const TextStyle(fontSize: 14, color: Color(0xFFA7B0BE)),
+                    hintStyle: TextStyle(fontSize: 14, color: muted),
                     border: InputBorder.none,
                     contentPadding: EdgeInsets.fromLTRB(2, 13, 6, 13),
                   ),
@@ -1235,7 +1230,7 @@ class _ChatPageState extends State<ChatPage> {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: sendEnabled ? blue : const Color(0xFFD8DEE8),
+                      color: sendEnabled ? blue : quietTint,
                       shape: BoxShape.circle,
                     ),
                     child: _busy
@@ -1265,6 +1260,7 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final maxWidth = MediaQuery.sizeOf(context).width * .82;
     if (message.isUser) {
       return Padding(
@@ -1311,7 +1307,7 @@ class _MessageBubble extends StatelessWidget {
             ? '${message.senderName} · 回复失败'
             : message.senderName;
     final bubbleColor = message.isError
-        ? const Color(0xFFFFF0EF)
+        ? (isDarkMode ? const Color(0xFF3A2226) : const Color(0xFFFFF0EF))
         : message.isHostSummary
             ? iconTint
             : _memberBubble;
@@ -1388,6 +1384,7 @@ class _QuoteBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: GestureDetector(
@@ -1441,6 +1438,7 @@ class _MarkdownText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final base = MarkdownStyleSheet.fromTheme(Theme.of(context));
     return MarkdownBody(
       data: text,
@@ -1458,7 +1456,7 @@ class _MarkdownText extends StatelessWidget {
         code: style.copyWith(
             fontFamily: 'monospace', fontSize: 13, backgroundColor: quietTint),
         codeblockDecoration: BoxDecoration(
-          color: isDarkMode ? const Color(0xFF141A26) : const Color(0xFF232B3A),
+          color: quietTint,
           borderRadius: BorderRadius.circular(14),
         ),
         codeblockPadding: const EdgeInsets.all(12),
@@ -1508,6 +1506,7 @@ class _TypingBubbleState extends State<_TypingBubble>
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final text = widget.streamingText;
     if (text != null && text.isNotEmpty || widget.notice != null) {
       return Padding(

@@ -104,6 +104,7 @@ class _ArchiveViewState extends State<ArchiveView> {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final showTasks = _filter != _ArchiveFilter.conversations;
     final showConversations = _filter != _ArchiveFilter.tasks;
     final isEmpty = !_loading &&
@@ -253,77 +254,79 @@ class _TaskArchivePage extends StatelessWidget {
       };
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Scaffold(
+      backgroundColor: canvas,
+      appBar: AppBar(
         backgroundColor: canvas,
-        appBar: AppBar(
-          backgroundColor: canvas,
-          foregroundColor: ink,
-          elevation: 0,
-          title: Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style:
-                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 8,
-              pageHorizontalPadding, pageBottomPadding),
-          children: [
-            Text(
-                '完成 ${snapshot.completedCount}/${snapshot.members.length}'
-                '${snapshot.failedCount > 0 ? ' · 失败 ${snapshot.failedCount}（可在任务页重试）' : ''}'
-                '${snapshot.updatedAtMillis > 0 ? ' · ${formatChatTime(snapshot.updatedAtMillis)}' : ''}',
-                style: TextStyle(fontSize: 12, color: muted)),
-            if (attachments.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              AttachmentViews(attachments: attachments),
-            ],
-            const SizedBox(height: 16),
-            ...snapshot.members.map((member) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Surface(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(children: [
-                            MemberAvatar(
-                                name: member.assignment.memberName, size: 32),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                  '${member.assignment.memberName} · ${member.assignment.roleSnapshot.name}',
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: ink)),
-                            ),
-                            Text(_memberStatus(member.status),
-                                style: TextStyle(fontSize: 11, color: muted)),
-                          ]),
-                          const SizedBox(height: 10),
-                          if (member.output != null)
-                            CopyableText(member.output!,
-                                style: TextStyle(
-                                    fontSize: 13, height: 1.6, color: ink))
-                          else if (member.error != null) ...[
-                            CopyableText(member.error!,
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    height: 1.6,
-                                    color: Color(0xFFB34A4A))),
-                            const SizedBox(height: 4),
-                            Text('长按可复制完整错误',
-                                style: TextStyle(fontSize: 10, color: muted)),
-                          ] else
-                            Text('暂无产出',
-                                style: TextStyle(fontSize: 12, color: muted)),
-                        ]),
-                  ),
-                )),
+        foregroundColor: ink,
+        elevation: 0,
+        title: Text(title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+            pageHorizontalPadding, 8, pageHorizontalPadding, pageBottomPadding),
+        children: [
+          Text(
+              '完成 ${snapshot.completedCount}/${snapshot.members.length}'
+              '${snapshot.failedCount > 0 ? ' · 失败 ${snapshot.failedCount}（可在任务页重试）' : ''}'
+              '${snapshot.updatedAtMillis > 0 ? ' · ${formatChatTime(snapshot.updatedAtMillis)}' : ''}',
+              style: TextStyle(fontSize: 12, color: muted)),
+          if (attachments.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            AttachmentViews(attachments: attachments),
           ],
-        ),
-      );
+          const SizedBox(height: 16),
+          ...snapshot.members.map((member) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Surface(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          MemberAvatar(
+                              name: member.assignment.memberName, size: 32),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                                '${member.assignment.memberName} · ${member.assignment.roleSnapshot.name}',
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: ink)),
+                          ),
+                          Text(_memberStatus(member.status),
+                              style: TextStyle(fontSize: 11, color: muted)),
+                        ]),
+                        const SizedBox(height: 10),
+                        if (member.output != null)
+                          CopyableText(member.output!,
+                              style: TextStyle(
+                                  fontSize: 13, height: 1.6, color: ink))
+                        else if (member.error != null) ...[
+                          CopyableText(member.error!,
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.6,
+                                  color: Color(0xFFB34A4A))),
+                          const SizedBox(height: 4),
+                          Text('长按可复制完整错误',
+                              style: TextStyle(fontSize: 10, color: muted)),
+                        ] else
+                          Text('暂无产出',
+                              style: TextStyle(fontSize: 12, color: muted)),
+                      ]),
+                ),
+              )),
+        ],
+      ),
+    );
+  }
 }
 
 class _ArchiveRow extends StatelessWidget {
@@ -339,23 +342,26 @@ class _ArchiveRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-        leading: IconBadge(
-            icon: icon,
-            size: 38,
-            background: selected ? iconTint : quietTint,
-            foreground: selected ? blue : muted),
-        title: Text(title,
-            style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: selected ? blue : ink)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(count, style: TextStyle(fontSize: 12, color: muted)),
-          const SizedBox(width: 6),
-          Icon(CupertinoIcons.chevron_right, size: 14, color: muted),
-        ]),
-        onTap: onTap,
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      leading: IconBadge(
+          icon: icon,
+          size: 38,
+          background: selected ? iconTint : quietTint,
+          foreground: selected ? blue : muted),
+      title: Text(title,
+          style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: selected ? blue : ink)),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(count, style: TextStyle(fontSize: 12, color: muted)),
+        const SizedBox(width: 6),
+        Icon(CupertinoIcons.chevron_right, size: 14, color: muted),
+      ]),
+      onTap: onTap,
+    );
+  }
 }

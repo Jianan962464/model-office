@@ -1,7 +1,7 @@
 name: model_office
 description: 翰林院 — 多模型协作工作台。
 publish_to: "none"
-version: 2.5.0+17
+version: 2.5.1+18
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

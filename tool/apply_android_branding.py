@@ -168,6 +168,8 @@ def apply_branding():
         )
         if replaced != 1:
             fail("</application> anchor not found in AndroidManifest.xml")
+    if "android.permission.INTERNET" not in manifest_text:
+        fail("INTERNET permission missing from final AndroidManifest.xml")
     manifest.write_text(manifest_text, encoding="utf-8")
 
     xml_dir = root / "xml"

@@ -287,6 +287,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final visible = _visible;
     final starters = _filter == _Filter.group
         ? const <ModelMemberConfig>[]
@@ -297,13 +298,12 @@ class _ConversationsPageState extends State<ConversationsPage> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-                pageHorizontalPadding, 18, pageHorizontalPadding, 14),
+                pageHorizontalPadding, 24, pageHorizontalPadding, 14),
             child: PageHeader(
               title: '会话',
-              action: PopupMenuButton<String>(
+              action: HeaderPopupButton<String>(
                 tooltip: '新建会话',
-                icon:
-                    Icon(CupertinoIcons.plus_circle_fill, color: ink, size: 26),
+                icon: CupertinoIcons.plus,
                 onSelected: (value) {
                   if (value == 'group') _createGroup();
                   if (value == 'single') _pickSingleMember();
@@ -482,6 +482,7 @@ class _ConversationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final last = conversation.lastMessage;
     final preview = last == null
         ? '还没有消息，点进去开始聊'
@@ -540,8 +541,7 @@ class _ConversationRow extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 3),
                         child: Text(
                             formatChatTime(conversation.updatedAtMillis),
-                            style: const TextStyle(
-                                fontSize: 11, color: Color(0xFFA7B0BE))),
+                            style: TextStyle(fontSize: 11, color: muted)),
                       ),
                     ]),
                     const SizedBox(height: 3),
@@ -605,6 +605,7 @@ class _GroupComposerState extends State<_GroupComposer> {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final canCreate = _selected.length >= 2;
     return SafeArea(
       top: false,
@@ -753,7 +754,7 @@ class _GroupComposerState extends State<_GroupComposer> {
                           : null,
                       style: FilledButton.styleFrom(
                           backgroundColor: ink,
-                          disabledBackgroundColor: const Color(0xFFB9C2D0),
+                          disabledBackgroundColor: quietTint,
                           shape: RoundedRectangleBorder(
                               borderRadius:
                                   BorderRadius.circular(buttonRadius))),

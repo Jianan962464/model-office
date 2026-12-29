@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -42,6 +43,8 @@ void main() {
       expect(seen.method, 'POST');
       expect(seen.url.toString(), 'https://api.keenable.ai/v1/search');
       expect(seen.headers['X-API-Key'], 'keen-test');
+      // Header values must be latin-1; a Chinese title throws before send.
+      expect(seen.headers['X-Keenable-Title'], 'Hanlinyuan');
       expect(jsonDecode(seen.body)['query'], 'flutter');
       expect(results.length, 2);
       expect(results.first.snippet, 'Official docs');
@@ -64,6 +67,36 @@ void main() {
               .having((e) => e.message, 'message', contains(needle))
               .having((e) => e.message, 'message',
                   isNot(contains('keen-secret-value')))),
+        );
+      }
+    });
+
+    test('network failures distinguish permission, DNS and offline', () async {
+      final cases = <(Object, String)>[
+        (
+          const SocketException('Permission denied',
+              osError: OSError('Permission denied', 13)),
+          '缺少联网权限'
+        ),
+        (
+          const SocketException('Failed host lookup: api.keenable.ai'),
+          '域名解析失败'
+        ),
+        (
+          const SocketException('Network is unreachable',
+              osError: OSError('Network is unreachable', 101)),
+          '网络不可达'
+        ),
+      ];
+      for (final (error, needle) in cases) {
+        final client = KeenableClient(
+          apiKey: 'k',
+          client: MockClient((_) async => throw error),
+        );
+        await expectLater(
+          client.search('x'),
+          throwsA(isA<KeenableFailure>()
+              .having((e) => e.message, 'm', contains(needle))),
         );
       }
     });

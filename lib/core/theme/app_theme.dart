@@ -28,6 +28,28 @@ Future<void> setAppearance(ThemeMode mode) async {
   await prefs.setString(_appearanceKey, mode.name);
 }
 
+/// Inherited appearance signal. Palette tokens are plain getters, so
+/// a page only repaints on an appearance switch if its build depends
+/// on this scope — every build method in the app calls
+/// [AppearanceScope.of], which makes the switch apply instantly on
+/// the current page (const subtrees included) instead of after
+/// navigating back.
+class AppearanceScope extends InheritedWidget {
+  const AppearanceScope(
+      {super.key, required this.brightness, required super.child});
+  final Brightness brightness;
+
+  static Brightness of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AppearanceScope>()
+          ?.brightness ??
+      appBrightness;
+
+  @override
+  bool updateShouldNotify(AppearanceScope oldWidget) =>
+      oldWidget.brightness != brightness;
+}
+
 String appearanceLabel(ThemeMode mode) => switch (mode) {
       ThemeMode.light => '浅色',
       ThemeMode.dark => '深色',
@@ -135,6 +157,47 @@ ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
       titleTextStyle:
           TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: ink),
     ),
+    textTheme: TextTheme(
+      bodyLarge: TextStyle(color: ink),
+      bodyMedium: TextStyle(color: ink),
+      bodySmall: TextStyle(color: muted),
+      titleLarge: TextStyle(color: ink),
+      titleMedium: TextStyle(color: ink),
+      titleSmall: TextStyle(color: ink),
+      labelLarge: TextStyle(color: ink),
+      labelMedium: TextStyle(color: ink),
+      labelSmall: TextStyle(color: muted),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: surfaceColor,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+          side: BorderSide(color: line)),
+      textStyle: TextStyle(fontSize: 14, color: ink),
+    ),
+    listTileTheme: ListTileThemeData(
+      iconColor: muted,
+      textColor: ink,
+      titleTextStyle:
+          TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: ink),
+      subtitleTextStyle: TextStyle(fontSize: 11, color: muted),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? Colors.white : muted),
+      trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? blue : quietTint),
+      trackOutlineColor: WidgetStateProperty.all(line),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? blue : Colors.transparent),
+      checkColor: WidgetStateProperty.all(Colors.white),
+      side: BorderSide(color: muted),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: blue),
     dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
     navigationBarTheme: NavigationBarThemeData(
@@ -207,22 +270,100 @@ class PageHeader extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: pageTitleStyle),
-              if (subtitle != null) ...[
-                const SizedBox(height: 7),
-                Text(subtitle!, style: pageSubtitleStyle),
-              ],
-            ]),
-          ),
-          if (action != null) action!,
-        ],
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: pageTitleStyle),
+            if (subtitle != null) ...[
+              const SizedBox(height: 7),
+              Text(subtitle!, style: pageSubtitleStyle),
+            ],
+          ]),
+        ),
+        if (action != null) action!,
+      ],
+    );
+  }
+}
+
+/// One top-right header action for the whole app, in the Muse chat
+/// style: a 40pt light-grey circle, hairline border, 20pt dark
+/// fine-line icon, no shadow — it blends into the canvas instead of
+/// floating over it. Every page header action (plus, gear, ellipsis,
+/// group tools) uses this so size and style never drift per page.
+/// Colours read the palette tokens, so dark mode flips with the app.
+const headerActionSize = 40.0;
+const headerActionIconSize = 20.0;
+
+ButtonStyle get headerActionStyle => IconButton.styleFrom(
+      backgroundColor: quietTint,
+      foregroundColor: ink,
+      shape: CircleBorder(side: BorderSide(color: line)),
+      fixedSize: const Size(headerActionSize, headerActionSize),
+      minimumSize: const Size(headerActionSize, headerActionSize),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+
+class HeaderIconButton extends StatelessWidget {
+  const HeaderIconButton(
+      {super.key, required this.icon, required this.onPressed, this.tooltip});
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: headerActionStyle,
+      icon: Icon(icon, size: headerActionIconSize),
+    );
+  }
+}
+
+/// Popup-menu variant with the identical circle, so menu actions in
+/// the header (new conversation, conversation operations) match the
+/// plain header buttons pixel for pixel.
+class HeaderPopupButton<T> extends StatelessWidget {
+  const HeaderPopupButton(
+      {super.key,
+      required this.icon,
+      required this.itemBuilder,
+      required this.onSelected,
+      this.tooltip});
+  final IconData icon;
+  final PopupMenuItemBuilder<T> itemBuilder;
+  final PopupMenuItemSelected<T> onSelected;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return PopupMenuButton<T>(
+      tooltip: tooltip,
+      onSelected: onSelected,
+      itemBuilder: itemBuilder,
+      padding: EdgeInsets.zero,
+      child: Container(
+        width: headerActionSize,
+        height: headerActionSize,
+        decoration: BoxDecoration(
+          color: quietTint,
+          shape: BoxShape.circle,
+          border: Border.all(color: line),
+        ),
+        child: Icon(icon, size: headerActionIconSize, color: ink),
+      ),
+    );
+  }
 }
 
 /// Scrollable page with the shared header, 20pt side margins and 36pt
@@ -240,23 +381,25 @@ class PageScaffold extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  pageHorizontalPadding, 24, pageHorizontalPadding, 22),
-              child:
-                  PageHeader(title: title, subtitle: subtitle, action: action),
-            ),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                pageHorizontalPadding, 24, pageHorizontalPadding, 22),
+            child: PageHeader(title: title, subtitle: subtitle, action: action),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 0,
-                pageHorizontalPadding, pageBottomPadding),
-            sliver: SliverList(delegate: SliverChildListDelegate(children)),
-          ),
-        ],
-      );
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 0,
+              pageHorizontalPadding, pageBottomPadding),
+          sliver: SliverList(delegate: SliverChildListDelegate(children)),
+        ),
+      ],
+    );
+  }
 }
 
 /// White card surface: radius 22, hairline border, soft shadow.
@@ -269,16 +412,19 @@ class Surface extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          color: surfaceColor,
-          borderRadius: BorderRadius.circular(cardRadius),
-          border: Border.all(color: line),
-          boxShadow: cardShadow,
-        ),
-        child: Material(color: Colors.transparent, child: child),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(cardRadius),
+        border: Border.all(color: line),
+        boxShadow: cardShadow,
+      ),
+      child: Material(color: Colors.transparent, child: child),
+    );
+  }
 }
 
 class SectionHeading extends StatelessWidget {
@@ -289,16 +435,19 @@ class SectionHeading extends StatelessWidget {
   final double topPadding;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(2, topPadding, 2, 12),
-        child: Row(children: [
-          Expanded(
-              child: Text(title,
-                  style: TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.w700, color: ink))),
-          if (trailing != null) trailing!,
-        ]),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(2, topPadding, 2, 12),
+      child: Row(children: [
+        Expanded(
+            child: Text(title,
+                style: TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.w700, color: ink))),
+        if (trailing != null) trailing!,
+      ]),
+    );
+  }
 }
 
 /// Rounded icon container used in rows, cards and empty states.
@@ -318,14 +467,17 @@ class IconBadge extends StatelessWidget {
   final Color foreground;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-            color: background ?? iconTint,
-            borderRadius: BorderRadius.circular(size * .35)),
-        child: Icon(icon, size: iconSize, color: foreground),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+          color: background ?? iconTint,
+          borderRadius: BorderRadius.circular(size * .35)),
+      child: Icon(icon, size: iconSize, color: foreground),
+    );
+  }
 }
 
 /// Frosted gradient panel that heads the archive, settings and member pages.
@@ -340,41 +492,46 @@ class GradientHeader extends StatelessWidget {
   final String detail;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(cardRadius),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFE9EFF8), Color(0xFFF8FAFD)],
-          ),
-          border: Border.all(color: const Color(0xFFE2E9F2)),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(cardRadius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDarkMode
+              ? const [Color(0xFF1D2A42), Color(0xFF171F2D)]
+              : const [Color(0xFFE9EFF8), Color(0xFFF8FAFD)],
         ),
-        child: Row(children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: surfaceColor.withValues(alpha: .9),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icon, color: headerIcon, size: 22),
+        border: Border.all(color: line),
+      ),
+      child: Row(children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: surfaceColor.withValues(alpha: .9),
+            borderRadius: BorderRadius.circular(14),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title,
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
-              const SizedBox(height: 5),
-              Text(detail,
-                  style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
-            ]),
-          ),
-        ]),
-      );
+          child: Icon(icon, color: headerIcon, size: 22),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
+            const SizedBox(height: 5),
+            Text(detail,
+                style: TextStyle(fontSize: 11, height: 1.55, color: muted)),
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 /// Centered empty state on a card surface, with an optional action below.
@@ -391,22 +548,25 @@ class EmptyState extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Surface(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconBadge(icon: icon, size: 60, iconSize: 26),
-          const SizedBox(height: 16),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
-          const SizedBox(height: 7),
-          Text(detail,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, height: 1.65, color: muted)),
-          if (action != null) ...[const SizedBox(height: 20), action!],
-        ]),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Surface(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        IconBadge(icon: icon, size: 60, iconSize: 26),
+        const SizedBox(height: 16),
+        Text(title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.w700, color: ink)),
+        const SizedBox(height: 7),
+        Text(detail,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, height: 1.65, color: muted)),
+        if (action != null) ...[const SizedBox(height: 20), action!],
+      ]),
+    );
+  }
 }
 
 /// Frosted segmented control container; children are [SegmentedTab]s.
@@ -415,14 +575,17 @@ class SegmentedControl extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: quietTint,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(children: children),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: quietTint,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(children: children),
+    );
+  }
 }
 
 class SegmentedTab extends StatelessWidget {
@@ -436,48 +599,51 @@ class SegmentedTab extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(999),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                decoration: BoxDecoration(
-                  color: selected ? surfaceColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                  boxShadow: selected
-                      ? const [
-                          BoxShadow(
-                              color: Color(0x140D2848),
-                              blurRadius: 8,
-                              offset: Offset(0, 2))
-                        ]
-                      : null,
-                ),
-                child: Center(
-                  child: AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOut,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                      color: selected ? ink : muted,
-                    ),
-                    child: Text(label),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              decoration: BoxDecoration(
+                color: selected ? surfaceColor : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: selected
+                    ? const [
+                        BoxShadow(
+                            color: Color(0x140D2848),
+                            blurRadius: 8,
+                            offset: Offset(0, 2))
+                      ]
+                    : null,
+              ),
+              child: Center(
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected ? ink : muted,
                   ),
+                  child: Text(label),
                 ),
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class FieldLabel extends StatelessWidget {
@@ -485,19 +651,22 @@ class FieldLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text,
-            style: TextStyle(
-                fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(text,
+          style:
+              TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ink)),
+    );
+  }
 }
 
 /// Shared text-field decoration for editor sheets. Fields using it keep the
 /// ordinary system keyboard (TextInputType.text) so paste always works.
 InputDecoration appInputDecoration(String hint) => InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 12, color: Color(0xFFAAB3C0)),
+      hintStyle: TextStyle(fontSize: 12, color: muted),
       filled: true,
       fillColor: surfaceColor,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
@@ -524,16 +693,19 @@ class CopyableText extends StatelessWidget {
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-        onLongPress: () async {
-          await Clipboard.setData(ClipboardData(text: text));
-          if (context.mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
-          }
-        },
-        child: Text(text, style: style),
-      );
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return GestureDetector(
+      onLongPress: () async {
+        await Clipboard.setData(ClipboardData(text: text));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('已复制到剪切板')));
+        }
+      },
+      child: Text(text, style: style),
+    );
+  }
 }
 
 /// Member avatar: first character on a neutral circle. No fake online
@@ -553,6 +725,7 @@ class MemberAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppearanceScope.of(context);
     final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
     return Stack(clipBehavior: Clip.none, children: [
       Container(

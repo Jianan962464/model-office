@@ -143,63 +143,65 @@ class PendingAttachmentsRow extends StatelessWidget {
   final void Function(int index) onRemove;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 64,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          itemCount: attachments.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (context, index) {
-            final attachment = attachments[index];
-            return Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: attachment.isImage ? 56 : 132,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: quietTint,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: attachment.isImage && attachment.path != null
-                    ? Image.file(File(attachment.path!),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            Icon(CupertinoIcons.photo, color: muted))
-                    : Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Row(children: [
-                          const Icon(CupertinoIcons.doc_text,
-                              size: 18, color: blue),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(attachment.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11, color: ink)),
-                          ),
-                        ]),
-                      ),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return SizedBox(
+      height: 64,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        itemCount: attachments.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final attachment = attachments[index];
+          return Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: attachment.isImage ? 56 : 132,
+              height: 56,
+              decoration: BoxDecoration(
+                color: quietTint,
+                borderRadius: BorderRadius.circular(14),
               ),
-              Positioned(
-                right: -5,
-                top: -5,
-                child: GestureDetector(
-                  onTap: () => onRemove(index),
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration:
-                        BoxDecoration(color: ink, shape: BoxShape.circle),
-                    child: const Icon(CupertinoIcons.xmark,
-                        size: 11, color: Colors.white),
-                  ),
+              clipBehavior: Clip.antiAlias,
+              child: attachment.isImage && attachment.path != null
+                  ? Image.file(File(attachment.path!),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          Icon(CupertinoIcons.photo, color: muted))
+                  : Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Row(children: [
+                        const Icon(CupertinoIcons.doc_text,
+                            size: 18, color: blue),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(attachment.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: ink)),
+                        ),
+                      ]),
+                    ),
+            ),
+            Positioned(
+              right: -5,
+              top: -5,
+              child: GestureDetector(
+                onTap: () => onRemove(index),
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
+                  child: const Icon(CupertinoIcons.xmark,
+                      size: 11, color: Colors.white),
                 ),
               ),
-            ]);
-          },
-        ),
-      );
+            ),
+          ]);
+        },
+      ),
+    );
+  }
 }
 
 /// Model content for [text] plus [attachments]: plain text when there are
@@ -248,47 +250,50 @@ class AttachmentViews extends StatelessWidget {
   final List<ChatAttachment> attachments;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: attachments.map((attachment) {
-          if (attachment.isImage && attachment.path != null) {
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.file(
-                File(attachment.path!),
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: attachments.map((attachment) {
+        if (attachment.isImage && attachment.path != null) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.file(
+              File(attachment.path!),
+              width: 120,
+              height: 120,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
                 width: 120,
-                height: 120,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  width: 120,
-                  height: 80,
-                  color: quietTint,
-                  alignment: Alignment.center,
-                  child: Text('图片已丢失',
-                      style: TextStyle(fontSize: 11, color: muted)),
-                ),
+                height: 80,
+                color: quietTint,
+                alignment: Alignment.center,
+                child:
+                    Text('图片已丢失', style: TextStyle(fontSize: 11, color: muted)),
               ),
-            );
-          }
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: quietTint,
-              borderRadius: BorderRadius.circular(14),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(CupertinoIcons.doc_text, size: 18, color: blue),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Text(attachment.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: ink)),
-              ),
-            ]),
           );
-        }).toList(),
-      );
+        }
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: quietTint,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(CupertinoIcons.doc_text, size: 18, color: blue),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: Text(attachment.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: ink)),
+            ),
+          ]),
+        );
+      }).toList(),
+    );
+  }
 }

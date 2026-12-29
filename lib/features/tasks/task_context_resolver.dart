@@ -29,8 +29,11 @@ class TaskContextResolver {
     // regardless of context scope.
     final allowedKinds = switch (scope) {
       'task_only' => const {'task_goal', 'web_search'},
-      'task_and_shared_sources' =>
-        const {'task_goal', 'shared_source', 'web_search'},
+      'task_and_shared_sources' => const {
+          'task_goal',
+          'shared_source',
+          'web_search'
+        },
       'task_and_peer_claims' => const {
           'task_goal',
           'shared_source',

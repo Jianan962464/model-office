@@ -138,12 +138,12 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
     if (client == null) return;
     await _run(() async {
       final branches = await client.listBranches(repo);
-      final branch = (preferredBranch != null &&
-              branches.contains(preferredBranch))
-          ? preferredBranch
-          : (branches.contains(repo.defaultBranch)
-              ? repo.defaultBranch
-              : (branches.isEmpty ? repo.defaultBranch : branches.first));
+      final branch =
+          (preferredBranch != null && branches.contains(preferredBranch))
+              ? preferredBranch
+              : (branches.contains(repo.defaultBranch)
+                  ? repo.defaultBranch
+                  : (branches.isEmpty ? repo.defaultBranch : branches.first));
       if (!mounted) return;
       setState(() {
         _selectedRepo = repo;
@@ -219,17 +219,18 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0,
             title: Text(entry.path,
-                style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w700)),
+                style:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
           ),
           body: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-                pageHorizontalPadding, 8, pageHorizontalPadding,
-                pageBottomPadding),
+            padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 8,
+                pageHorizontalPadding, pageBottomPadding),
             child: SelectableText(
               file.text,
               style: TextStyle(
-                  fontSize: 12, height: 1.55, color: ink,
+                  fontSize: 12,
+                  height: 1.55,
+                  color: ink,
                   fontFamily: 'monospace'),
             ),
           ),
@@ -393,9 +394,7 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
                 alignment: Alignment.centerLeft,
                 child: Text(title,
                     style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: ink)),
+                        fontSize: 18, fontWeight: FontWeight.w700, color: ink)),
               ),
               const SizedBox(height: 4),
               Align(
@@ -435,8 +434,7 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
       subtitle: '共 ${_repos.length} 个可读仓库',
       items: _repos,
       label: (r) => r.fullName,
-      detail: (r) =>
-          '${r.isPrivate ? '私有' : '公开'} · 默认分支 ${r.defaultBranch}'
+      detail: (r) => '${r.isPrivate ? '私有' : '公开'} · 默认分支 ${r.defaultBranch}'
           '${(r.description ?? '').isEmpty ? '' : ' · ${r.description}'}',
     );
     if (picked != null) await _pickRepo(picked);
@@ -457,273 +455,269 @@ class _GitHubConnectorPageState extends State<GitHubConnectorPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Scaffold(
+      backgroundColor: canvas,
+      appBar: AppBar(
         backgroundColor: canvas,
-        appBar: AppBar(
-          backgroundColor: canvas,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          title: const Text('GitHub 连接器',
-              style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 12,
-                    pageHorizontalPadding, pageBottomPadding),
-                children: [
-                  const GradientHeader(
-                    icon: CupertinoIcons.lock_shield,
-                    title: '只读连接',
-                    detail: '成员读代码讨论审查；不提交代码、不触发构建，构建交奈雪。',
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    GestureDetector(
-                      onLongPress: () async {
-                        await Clipboard.setData(
-                            ClipboardData(text: _error!));
-                        _toast('错误已复制');
-                      },
-                      child: Surface(
-                        child: Text('$_error\n（长按复制）',
-                            style: const TextStyle(
-                                fontSize: 12,
-                                height: 1.5,
-                                color: Color(0xFFD9534F))),
-                      ),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        title: const Text('GitHub 连接器',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 12,
+                  pageHorizontalPadding, pageBottomPadding),
+              children: [
+                const GradientHeader(
+                  icon: CupertinoIcons.lock_shield,
+                  title: '只读连接',
+                  detail: '成员读代码讨论审查；不提交代码、不触发构建，构建交奈雪。',
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  GestureDetector(
+                    onLongPress: () async {
+                      await Clipboard.setData(ClipboardData(text: _error!));
+                      _toast('错误已复制');
+                    },
+                    child: Surface(
+                      child: Text('$_error\n（长按复制）',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: Color(0xFFD9534F))),
                     ),
-                  ],
-                  const SectionHeading('令牌'),
-                  Surface(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const FieldLabel('GitHub 令牌'),
-                          TextField(
-                            controller: _tokenController,
-                            keyboardType: TextInputType.text,
-                            decoration: appInputDecoration(
-                                '粘贴细粒度令牌（只需 Contents 只读）'),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _account == null
-                                ? '建议在 GitHub 生成细粒度令牌，只给目标仓库 Contents 读取权限。'
-                                    '令牌只存本机安全存储；导出备份含令牌明文，与 API Key 同等保管。'
-                                : '已连接账号：${_account!.label} · 只读',
-                            style: TextStyle(
-                                fontSize: 12, height: 1.55, color: muted),
-                          ),
-                          const SizedBox(height: 14),
-                          Row(children: [
-                            Expanded(
-                              child: SizedBox(
-                                height: buttonHeight,
-                                child: FilledButton(
-                                  onPressed:
-                                      _busy ? null : () => _connect(),
-                                  style: FilledButton.styleFrom(
-                                      backgroundColor: ink,
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                              buttonRadius))),
-                                  child: Text(_busy ? '连接中…' : '保存并测试连接'),
-                                ),
+                  ),
+                ],
+                const SectionHeading('令牌'),
+                Surface(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const FieldLabel('GitHub 令牌'),
+                        TextField(
+                          controller: _tokenController,
+                          keyboardType: TextInputType.text,
+                          decoration:
+                              appInputDecoration('粘贴细粒度令牌（只需 Contents 只读）'),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _account == null
+                              ? '建议在 GitHub 生成细粒度令牌，只给目标仓库 Contents 读取权限。'
+                                  '令牌只存本机安全存储；导出备份含令牌明文，与 API Key 同等保管。'
+                              : '已连接账号：${_account!.label} · 只读',
+                          style: TextStyle(
+                              fontSize: 12, height: 1.55, color: muted),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: buttonHeight,
+                              child: FilledButton(
+                                onPressed: _busy ? null : () => _connect(),
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: ink,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                            buttonRadius))),
+                                child: Text(_busy ? '连接中…' : '保存并测试连接'),
                               ),
                             ),
-                            if (_hasToken) ...[
-                              const SizedBox(width: 10),
-                              IconButton(
-                                tooltip: '删除令牌',
-                                onPressed: _busy ? null : _deleteToken,
-                                icon: const Icon(CupertinoIcons.trash,
-                                    color: Color(0xFFD9534F)),
-                              ),
-                            ],
-                          ]),
+                          ),
+                          if (_hasToken) ...[
+                            const SizedBox(width: 10),
+                            IconButton(
+                              tooltip: '删除令牌',
+                              onPressed: _busy ? null : _deleteToken,
+                              icon: const Icon(CupertinoIcons.trash,
+                                  color: Color(0xFFD9534F)),
+                            ),
+                          ],
                         ]),
-                  ),
-                  if (_account != null) ...[
-                    const SectionHeading('仓库与分支'),
-                    Surface(
-                      padding: EdgeInsets.zero,
-                      child: Column(children: [
+                      ]),
+                ),
+                if (_account != null) ...[
+                  const SectionHeading('仓库与分支'),
+                  Surface(
+                    padding: EdgeInsets.zero,
+                    child: Column(children: [
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 7),
+                        leading: IconBadge(
+                            icon: CupertinoIcons.folder,
+                            size: 38,
+                            iconSize: 19,
+                            background: iconTint),
+                        title: Text(_selectedRepo?.fullName ?? '选择仓库',
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: ink)),
+                        subtitle: Text(
+                            _selectedRepo == null
+                                ? '共 ${_repos.length} 个可读仓库'
+                                : '${_selectedRepo!.isPrivate ? '私有' : '公开'}仓库',
+                            style: TextStyle(fontSize: 11, color: muted)),
+                        trailing: Icon(CupertinoIcons.chevron_right,
+                            size: 15, color: muted),
+                        onTap: _busy ? null : _chooseRepo,
+                      ),
+                      if (_selectedRepo != null) ...[
+                        Divider(height: 1, indent: 68, color: line),
                         ListTile(
                           contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 7),
                           leading: IconBadge(
-                              icon: CupertinoIcons.folder,
+                              icon: CupertinoIcons.arrow_branch,
                               size: 38,
                               iconSize: 19,
                               background: iconTint),
-                          title: Text(_selectedRepo?.fullName ?? '选择仓库',
+                          title: Text(_branch ?? '选择分支',
                               style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   color: ink)),
-                          subtitle: Text(
-                              _selectedRepo == null
-                                  ? '共 ${_repos.length} 个可读仓库'
-                                  : '${_selectedRepo!.isPrivate ? '私有' : '公开'}仓库',
-                              style:
-                                  TextStyle(fontSize: 11, color: muted)),
+                          subtitle: Text('共 ${_branches.length} 个分支',
+                              style: TextStyle(fontSize: 11, color: muted)),
                           trailing: Icon(CupertinoIcons.chevron_right,
                               size: 15, color: muted),
-                          onTap: _busy ? null : _chooseRepo,
+                          onTap: _busy ? null : _chooseBranch,
                         ),
-                        if (_selectedRepo != null) ...[
-                          Divider(height: 1, indent: 68, color: line),
-                          ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 7),
-                            leading: IconBadge(
-                                icon: CupertinoIcons.arrow_branch,
-                                size: 38,
-                                iconSize: 19,
-                                background: iconTint),
-                            title: Text(_branch ?? '选择分支',
-                                style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: ink)),
-                            subtitle: Text('共 ${_branches.length} 个分支',
-                                style:
-                                    TextStyle(fontSize: 11, color: muted)),
-                            trailing: Icon(CupertinoIcons.chevron_right,
-                                size: 15, color: muted),
-                            onTap: _busy ? null : _chooseBranch,
-                          ),
-                        ],
-                      ]),
-                    ),
-                  ],
-                  if (_selectedRepo != null && _tree.isNotEmpty) ...[
-                    const SectionHeading('文件'),
-                    TextField(
-                      controller: _searchController,
-                      keyboardType: TextInputType.text,
-                      decoration: appInputDecoration('搜索文件名或路径'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    const SizedBox(height: 10),
-                    if (_treeTruncated)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Text('仓库过大，GitHub 截断了文件树，列表可能不完整。',
-                            style: TextStyle(fontSize: 12, color: muted)),
-                      ),
-                    if (_currentDir.isNotEmpty &&
-                        _searchController.text.trim().isEmpty)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: () => setState(() {
-                            final parts = _currentDir.split('/');
-                            _currentDir = parts.length <= 1
-                                ? ''
-                                : parts.sublist(0, parts.length - 1).join('/');
-                          }),
-                          icon: const Icon(CupertinoIcons.chevron_left,
-                              size: 15),
-                          label: Text(_currentDir),
-                        ),
-                      ),
-                    Surface(
-                      padding: EdgeInsets.zero,
-                      child: Column(children: [
-                        for (final entry in _visibleEntries)
-                          ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            leading: Checkbox(
-                              value: _selected.contains(entry.path),
-                              onChanged: (checked) => setState(() {
-                                if (checked == true) {
-                                  _selected.add(entry.path);
-                                } else {
-                                  _selected.remove(entry.path);
-                                }
-                              }),
-                            ),
-                            title: Text(
-                                _searchController.text.trim().isEmpty
-                                    ? entry.name
-                                    : entry.path,
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: ink)),
-                            subtitle: Text(
-                                entry.isDirectory
-                                    ? '目录（勾选包含其下文件）'
-                                    : '${entry.size ?? 0} 字节 · 点按查看',
-                                style:
-                                    TextStyle(fontSize: 11, color: muted)),
-                            trailing: Icon(
-                                entry.isDirectory
-                                    ? CupertinoIcons.folder
-                                    : CupertinoIcons.doc_text,
-                                size: 17,
-                                color: muted),
-                            onTap: () {
-                              if (entry.isDirectory &&
-                                  _searchController.text.trim().isEmpty) {
-                                setState(() => _currentDir = entry.path);
-                              } else if (!entry.isDirectory) {
-                                _viewFile(entry);
-                              }
-                            },
-                          ),
-                        if (_visibleEntries.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: Text('没有匹配的文件。',
-                                style:
-                                    TextStyle(fontSize: 12, color: muted)),
-                          ),
-                      ]),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      '已勾选 ${_selected.length} 项 · 上下文上限 '
-                      '$githubContextMaxFiles 个文件 / $githubContextMaxChars 字，'
-                      '超出截断并在文中标注。',
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: buttonHeight,
-                          child: FilledButton(
-                            onPressed: _busy ? null : _addToGroup,
-                            style: FilledButton.styleFrom(
-                                backgroundColor: ink,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(buttonRadius))),
-                            child: const Text('加入群聊'),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: SizedBox(
-                          height: buttonHeight,
-                          child: OutlinedButton(
-                            onPressed: _busy ? null : _addToTask,
-                            style: OutlinedButton.styleFrom(
-                                shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(buttonRadius))),
-                            child: const Text('加入任务'),
-                          ),
-                        ),
-                      ),
+                      ],
                     ]),
-                  ],
+                  ),
                 ],
-              ),
-      );
+                if (_selectedRepo != null && _tree.isNotEmpty) ...[
+                  const SectionHeading('文件'),
+                  TextField(
+                    controller: _searchController,
+                    keyboardType: TextInputType.text,
+                    decoration: appInputDecoration('搜索文件名或路径'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_treeTruncated)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text('仓库过大，GitHub 截断了文件树，列表可能不完整。',
+                          style: TextStyle(fontSize: 12, color: muted)),
+                    ),
+                  if (_currentDir.isNotEmpty &&
+                      _searchController.text.trim().isEmpty)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => setState(() {
+                          final parts = _currentDir.split('/');
+                          _currentDir = parts.length <= 1
+                              ? ''
+                              : parts.sublist(0, parts.length - 1).join('/');
+                        }),
+                        icon: const Icon(CupertinoIcons.chevron_left, size: 15),
+                        label: Text(_currentDir),
+                      ),
+                    ),
+                  Surface(
+                    padding: EdgeInsets.zero,
+                    child: Column(children: [
+                      for (final entry in _visibleEntries)
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          leading: Checkbox(
+                            value: _selected.contains(entry.path),
+                            onChanged: (checked) => setState(() {
+                              if (checked == true) {
+                                _selected.add(entry.path);
+                              } else {
+                                _selected.remove(entry.path);
+                              }
+                            }),
+                          ),
+                          title: Text(
+                              _searchController.text.trim().isEmpty
+                                  ? entry.name
+                                  : entry.path,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: ink)),
+                          subtitle: Text(
+                              entry.isDirectory
+                                  ? '目录（勾选包含其下文件）'
+                                  : '${entry.size ?? 0} 字节 · 点按查看',
+                              style: TextStyle(fontSize: 11, color: muted)),
+                          trailing: Icon(
+                              entry.isDirectory
+                                  ? CupertinoIcons.folder
+                                  : CupertinoIcons.doc_text,
+                              size: 17,
+                              color: muted),
+                          onTap: () {
+                            if (entry.isDirectory &&
+                                _searchController.text.trim().isEmpty) {
+                              setState(() => _currentDir = entry.path);
+                            } else if (!entry.isDirectory) {
+                              _viewFile(entry);
+                            }
+                          },
+                        ),
+                      if (_visibleEntries.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Text('没有匹配的文件。',
+                              style: TextStyle(fontSize: 12, color: muted)),
+                        ),
+                    ]),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '已勾选 ${_selected.length} 项 · 上下文上限 '
+                    '$githubContextMaxFiles 个文件 / $githubContextMaxChars 字，'
+                    '超出截断并在文中标注。',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: buttonHeight,
+                        child: FilledButton(
+                          onPressed: _busy ? null : _addToGroup,
+                          style: FilledButton.styleFrom(
+                              backgroundColor: ink,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(buttonRadius))),
+                          child: const Text('加入群聊'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: buttonHeight,
+                        child: OutlinedButton(
+                          onPressed: _busy ? null : _addToTask,
+                          style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(buttonRadius))),
+                          child: const Text('加入任务'),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ],
+              ],
+            ),
+    );
+  }
 }

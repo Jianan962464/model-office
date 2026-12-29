@@ -95,101 +95,104 @@ class _KeenableConnectorPageState extends State<KeenableConnectorPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    AppearanceScope.of(context);
+    return Scaffold(
+      backgroundColor: canvas,
+      appBar: AppBar(
         backgroundColor: canvas,
-        appBar: AppBar(
-          backgroundColor: canvas,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-          title: const Text('Keenable 搜索',
-              style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 12,
-                    pageHorizontalPadding, pageBottomPadding),
-                children: [
-                  const GradientHeader(
-                    icon: CupertinoIcons.globe,
-                    title: '联网搜索',
-                    detail: '群聊/任务开启后，成员回复前先搜索，结果带来源链接进上下文。'
-                        '免费额度每月 10 万次。',
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    GestureDetector(
-                      onLongPress: () async {
-                        await Clipboard.setData(ClipboardData(text: _error!));
-                        _toast('错误已复制');
-                      },
-                      child: Surface(
-                        child: Text('$_error\n（长按复制）',
-                            style: const TextStyle(
-                                fontSize: 12,
-                                height: 1.5,
-                                color: Color(0xFFD9534F))),
-                      ),
-                    ),
-                  ],
-                  const SectionHeading('Key'),
-                  Surface(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const FieldLabel('Keenable API Key'),
-                          TextField(
-                            controller: _keyController,
-                            keyboardType: TextInputType.text,
-                            decoration: appInputDecoration(
-                                '粘贴在 keenable.ai 注册后生成的 Key'),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _status ??
-                                'Key 只存本机安全存储；导出备份含 Key 明文，'
-                                    '与 API Key 同等保管。',
-                            style: TextStyle(
-                                fontSize: 12, height: 1.55, color: muted),
-                          ),
-                          const SizedBox(height: 14),
-                          Row(children: [
-                            Expanded(
-                              child: SizedBox(
-                                height: buttonHeight,
-                                child: FilledButton(
-                                  onPressed: _busy ? null : _saveAndTest,
-                                  style: FilledButton.styleFrom(
-                                      backgroundColor: ink,
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                              buttonRadius))),
-                                  child: Text(_busy ? '测试中…' : '保存并测试连接'),
-                                ),
-                              ),
-                            ),
-                            if (_hasKey) ...[
-                              const SizedBox(width: 10),
-                              IconButton(
-                                tooltip: '删除 Key',
-                                onPressed: _busy ? null : _deleteKey,
-                                icon: const Icon(CupertinoIcons.trash,
-                                    color: Color(0xFFD9534F)),
-                              ),
-                            ],
-                          ]),
-                        ]),
-                  ),
-                  const SectionHeading('隐私提醒'),
-                  Surface(
-                    child: Text(
-                      '搜索问题会被 Keenable 记录（查询、链接与结果）。'
-                      '涉及账号、证件、财务、私人信息的私密问题不要开启联网搜索；'
-                      '只搜公开资料。搜索失败会如实提示，成员不会编造来源。',
-                      style: TextStyle(fontSize: 12, height: 1.6, color: muted),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        title: const Text('Keenable 搜索',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(pageHorizontalPadding, 12,
+                  pageHorizontalPadding, pageBottomPadding),
+              children: [
+                const GradientHeader(
+                  icon: CupertinoIcons.globe,
+                  title: '联网搜索',
+                  detail: '群聊/任务开启后，成员回复前先搜索，结果带来源链接进上下文。'
+                      '免费额度每月 10 万次。',
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  GestureDetector(
+                    onLongPress: () async {
+                      await Clipboard.setData(ClipboardData(text: _error!));
+                      _toast('错误已复制');
+                    },
+                    child: Surface(
+                      child: Text('$_error\n（长按复制）',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: Color(0xFFD9534F))),
                     ),
                   ),
                 ],
-              ),
-      );
+                const SectionHeading('Key'),
+                Surface(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const FieldLabel('Keenable API Key'),
+                        TextField(
+                          controller: _keyController,
+                          keyboardType: TextInputType.text,
+                          decoration:
+                              appInputDecoration('粘贴在 keenable.ai 注册后生成的 Key'),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          _status ??
+                              'Key 只存本机安全存储；导出备份含 Key 明文，'
+                                  '与 API Key 同等保管。',
+                          style: TextStyle(
+                              fontSize: 12, height: 1.55, color: muted),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: buttonHeight,
+                              child: FilledButton(
+                                onPressed: _busy ? null : _saveAndTest,
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: ink,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                            buttonRadius))),
+                                child: Text(_busy ? '测试中…' : '保存并测试连接'),
+                              ),
+                            ),
+                          ),
+                          if (_hasKey) ...[
+                            const SizedBox(width: 10),
+                            IconButton(
+                              tooltip: '删除 Key',
+                              onPressed: _busy ? null : _deleteKey,
+                              icon: const Icon(CupertinoIcons.trash,
+                                  color: Color(0xFFD9534F)),
+                            ),
+                          ],
+                        ]),
+                      ]),
+                ),
+                const SectionHeading('隐私提醒'),
+                Surface(
+                  child: Text(
+                    '搜索问题会被 Keenable 记录（查询、链接与结果）。'
+                    '涉及账号、证件、财务、私人信息的私密问题不要开启联网搜索；'
+                    '只搜公开资料。搜索失败会如实提示，成员不会编造来源。',
+                    style: TextStyle(fontSize: 12, height: 1.6, color: muted),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
 }
