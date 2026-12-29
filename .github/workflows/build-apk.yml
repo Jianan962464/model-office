@@ -34,9 +34,9 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
       - name: Rename APK
-        run: mv build/app/outputs/flutter-apk/app-release.apk modeloffice-v230.apk
+        run: mv build/app/outputs/flutter-apk/app-release.apk modeloffice-v240.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: modeloffice-v230
-          path: modeloffice-v230.apk
+          name: modeloffice-v240
+          path: modeloffice-v240.apk
           if-no-files-found: error
